@@ -347,7 +347,7 @@ namespace HdrBrightControl
             int targetX = monitorInfo.rcMonitor.Left;
             int targetY = monitorInfo.rcMonitor.Top;
             int targetWidth = monitorInfo.rcMonitor.Width;
-            int targetHeight = monitorInfo.rcMonitor.Height;
+            int targetHeight = monitorInfo.rcMonitor.Height - 5;
             if (targetWidth <= 0 || targetHeight <= 0) return;
 
             if (!GetWindowRect(foreground, out RECT windowRect) ||
