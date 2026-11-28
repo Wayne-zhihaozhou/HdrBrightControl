@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -44,6 +44,9 @@ namespace HdrBrightControl
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
             _engine.StatusChanged += OnEngineStatusChanged;
+
+            // 先创建 dispatcher 的窗口句柄，避免引擎线程在启动早期调用 BeginInvoke 时句柄尚未创建。
+            EnsureDispatcherHandle();
 
             _engine.Start();
             if (_startup.RefreshPath())
@@ -100,7 +103,14 @@ namespace HdrBrightControl
 
         private void OnEngineStatusChanged(object? sender, EventArgs e)
         {
+            EnsureDispatcherHandle();
             _dispatcher.BeginInvoke(UpdateTrayStatus);
+        }
+
+        // 确保 dispatcher 句柄已创建后再 BeginInvoke，避免在窗体句柄生成前抛出异常。
+        private void EnsureDispatcherHandle()
+        {
+            if (!_dispatcher.IsHandleCreated) _ = _dispatcher.Handle;
         }
 
         private void UpdateTrayStatus()
