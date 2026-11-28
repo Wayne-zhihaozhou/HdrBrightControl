@@ -180,10 +180,10 @@ namespace HdrBrightControl
         private Control BuildTestPage()
         {
             var page = CreateScrollPage();
-
             AddSection(page, "测试", "测试电视连接和设置亮度。");
-            page.AddRow(BuildTestActions(), ActionRowHeight);
-
+            var actions = BuildTestActions();
+            int actionHeight = actions.GetPreferredSize(new Size(CardWidth, 0)).Height;
+            page.AddRow(actions, actionHeight);
             page.AddFillerRow();
             return page;
         }
@@ -200,16 +200,28 @@ namespace HdrBrightControl
                 AutoSize = true
             };
 
-            var testButton = new ModernButton { Text = "测试连接", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
-            var pairButton = new ModernButton { Text = "重新配对", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
-            var brightnessLow = new ModernButton { Text = "亮度 0", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
-            var brightnessHigh = new ModernButton { Text = "亮度 100", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
-            var hdrOn = new ModernButton { Text = "HDR 开", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
-            var hdrOff = new ModernButton { Text = "HDR 关", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
-            var screenOff = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 关", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
-            var screenOn = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 开", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
-            var blackScreen = new ModernButton { Text = "纯黑屏", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
-            var restoreScreen = new ModernButton { Text = "退出黑屏", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
+            var testButton = new ModernButton { Text = "测试连接", AutoSize = true, Margin = new Padding(ButtonSpacing) };
+            var pairButton = new ModernButton { Text = "重新配对", AutoSize = true, Margin = new Padding(ButtonSpacing) };
+            var brightnessLow = new ModernButton { Text = "亮度 0", AutoSize = true, Margin = new Padding(ButtonSpacing) };
+            var brightnessHigh = new ModernButton { Text = "亮度 100", AutoSize = true, Margin = new Padding(ButtonSpacing) };
+            var hdrOn = new ModernButton { Text = "HDR 开", AutoSize = true, Margin = new Padding(ButtonSpacing) };
+            var hdrOff = new ModernButton { Text = "HDR 关", AutoSize = true, Margin = new Padding(ButtonSpacing) };
+            var screenOff = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 关", AutoSize = true, Margin = new Padding(ButtonSpacing) };
+            var screenOn = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 开", AutoSize = true, Margin = new Padding(ButtonSpacing) };
+            var blackScreen = new ModernButton { Text = "纯黑屏", AutoSize = true, Margin = new Padding(ButtonSpacing) };
+            var restoreScreen = new ModernButton { Text = "退出黑屏", AutoSize = true, Margin = new Padding(ButtonSpacing) };
+
+            _toolTip.SetToolTip(testButton, "验证电视是否可达");
+            _toolTip.SetToolTip(pairButton, "启动 TV CLI 配对流程");
+            _toolTip.SetToolTip(brightnessLow, "将电视亮度设为 0");
+            _toolTip.SetToolTip(brightnessHigh, "将电视亮度设为 100");
+            _toolTip.SetToolTip(hdrOn, "强制开启电视 HDR");
+            _toolTip.SetToolTip(hdrOff, "强制关闭电视 HDR");
+            _toolTip.SetToolTip(screenOff, "关闭电视屏幕（安全）");
+            _toolTip.SetToolTip(screenOn, "开启电视屏幕");
+            _toolTip.SetToolTip(blackScreen, "显示纯黑屏（每个像素 000000，等同关机）");
+            _toolTip.SetToolTip(restoreScreen, "退出纯黑屏，恢复画面");
+
             testButton.Click += async (_, _) => await ShowTvResultAsync("测试中...", TvCli.TestConnectionAsync);
             pairButton.Click += async (_, _) => await ShowTvResultAsync("配对中...", TvCli.PairAsync);
             brightnessLow.Click += async (_, _) => await ShowTvResultAsync("设置中...", () => SetTestBrightnessAsync(0));
@@ -220,7 +232,16 @@ namespace HdrBrightControl
             screenOn.Click += async (_, _) => await ShowTvResultAsync("开启中...", TvCli.PowerOnAsync);
             blackScreen.Click += (_, _) => { _showBlackScreen(); _tvStatusLabel.Text = "已纯黑屏（每个像素 000000，等同关机）。"; _tvStatusLabel.ForeColor = Color.Green; };
             restoreScreen.Click += (_, _) => { _hideBlackScreen(); _tvStatusLabel.Text = "已退出黑屏，恢复画面。"; _tvStatusLabel.ForeColor = Color.Green; };
-            var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 4, 0, 0) };
+
+            var panel = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                WrapContents = false,
+                FlowDirection = FlowDirection.TopDown,
+                Margin = new Padding(0, 4, 0, 0),
+                Padding = new Padding(0)
+            };
+
             panel.Controls.Add(testButton);
             panel.Controls.Add(pairButton);
             panel.Controls.Add(brightnessLow);
@@ -344,4 +365,3 @@ namespace HdrBrightControl
         }
     }
 }
-
