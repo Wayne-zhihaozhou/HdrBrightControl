@@ -35,6 +35,9 @@ namespace HdrBrightControl
         /// <summary>TV brightness while no application of either list is running.</summary>
         public int DesktopBrightness { get; init; } = (int)BrightnessRange.Default;
 
+        /// <summary>Force whatever window is currently foreground into a windowed, screen-filling state while the app runs.</summary>
+        public bool EnableForegroundFullscreen { get; init; } = false;
+
         public BrightnessConfig? Brightness { get; init; }
     }
 

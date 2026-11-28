@@ -148,6 +148,7 @@ namespace HdrBrightControl
             page.AddRow(SettingRow("启用 HDR 控制", "关闭后不再自动切换 HDR。", _swHdrControl), SettingRowHeight);
             page.AddRow(SettingRow("启用亮度控制", "关闭后不再调整电视亮度。", _swBrightnessControl), SettingRowHeight);
             page.AddRow(SettingRow("桌面亮度", "应用不在 HDR / SDR 列表中时使用的电视亮度。", _desktopBrightness), SettingRowHeight);
+            page.AddRow(SettingRow("前台窗口铺满屏幕", "开启后，当前前台窗口会被设为窗口式全屏（尺寸等于显示器分辨率），应用运行期间持续生效。", _swForegroundFill), SettingRowHeight);
 
             AddSection(page, "高级", "设置文件、日志和重置。");
             page.AddRow(BuildAdvancedActions(), ActionRowHeight);

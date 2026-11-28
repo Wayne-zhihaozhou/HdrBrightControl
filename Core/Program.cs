@@ -19,6 +19,7 @@ namespace HdrBrightControl
         private readonly ITrayService _tray;
         private readonly IStartupManager _startup;
         private readonly SingleInstance _instance;
+        private ForegroundFiller _filler = null!;
         private readonly Control _dispatcher = new();
         private readonly System.Windows.Forms.Timer _timer;
 
@@ -33,6 +34,7 @@ namespace HdrBrightControl
         public TrayAppContext(HdrEngine engine, TvBrightnessService tvService, IStartupManager startup, SingleInstance instance)
         {
             _engine = engine;
+            _filler = new ForegroundFiller(message => _engine.Log("WINDOW", message));
             _tvService = tvService;
             _startup = startup;
             _instance = instance;
@@ -52,6 +54,7 @@ namespace HdrBrightControl
 
             ShowMain();
             StartListeningForActivation();
+            _filler.Enable(_engine.Read(config => config.EnableForegroundFullscreen));
         }
 
         private void StartListeningForActivation()
@@ -72,7 +75,7 @@ namespace HdrBrightControl
 
             if (_form == null || _form.IsDisposed)
             {
-                _form = new MainForm(_engine, SetPaused, _startup);
+                _form = new MainForm(_engine, SetPaused, _startup, _filler.Enable);
                 _form.HiddenToTray += OnFormHidden;
             }
             _form.ShowFromTray();
@@ -146,6 +149,7 @@ namespace HdrBrightControl
             _form = null;
 
             _dispatcher.Dispose();
+            _filler.Dispose();
             _tray.Dispose();
             ExitThread();
         }
@@ -200,3 +204,4 @@ namespace HdrBrightControl
         }
     }
 }
+

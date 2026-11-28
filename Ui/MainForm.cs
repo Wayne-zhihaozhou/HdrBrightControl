@@ -29,6 +29,7 @@ namespace HdrBrightControl
         private readonly HdrEngine _engine;
         private readonly Action<bool> _setPaused;
         private readonly IStartupManager _startup;
+        private readonly Action<bool> _setForegroundFill;
         private readonly Icon _windowIcon = AppIcons.Create(IconStyle.Vivid, 48);
         private readonly ToolTip _toolTip = new();
 
@@ -50,6 +51,7 @@ namespace HdrBrightControl
         private readonly ToggleSwitch _swAutostart = new();
         private readonly ToggleSwitch _swHdrControl = new();
         private readonly ToggleSwitch _swBrightnessControl = new();
+        private readonly ToggleSwitch _swForegroundFill = new();
         private readonly NumberStepper _desktopBrightness = new() { Minimum = (int)BrightnessRange.Min, Maximum = (int)BrightnessRange.Max, Step = (int)BrightnessRange.Step };
         private Label _tvStatusLabel = null!;
         private int _testPageIndex = -1;
@@ -70,11 +72,12 @@ namespace HdrBrightControl
 
         public event EventHandler? HiddenToTray;
 
-        public MainForm(HdrEngine engine, Action<bool> setPaused, IStartupManager startup)
+        public MainForm(HdrEngine engine, Action<bool> setPaused, IStartupManager startup, Action<bool> setForegroundFill)
         {
             _engine = engine;
             _setPaused = setPaused;
             _startup = startup;
+            _setForegroundFill = setForegroundFill;
 
             SuspendLayout();
 
@@ -209,6 +212,15 @@ namespace HdrBrightControl
                 OnBrightnessControlChanged(_swBrightnessControl.Checked);
             };
 
+            _swForegroundFill.CheckedChanged += (_, _) =>
+            {
+                if (_loadingSettings) return;
+
+                bool enabled = _swForegroundFill.Checked;
+                _engine.Update(config => config with { EnableForegroundFullscreen = enabled });
+                _setForegroundFill(enabled);
+            };
+
             Resize += (_, _) =>
             {
                 if (WindowState == FormWindowState.Minimized)
@@ -316,6 +328,7 @@ namespace HdrBrightControl
                 _swHdrControl.Checked = !_engine.Paused;
                 _swAutostart.Checked = _startup.IsAutostartEnabled();
                 _swBrightnessControl.Checked = IsBrightnessControlEnabled();
+                ApplySwitch(_swForegroundFill, _engine.Read(config => config.EnableForegroundFullscreen));
                 _desktopBrightness.Value = _engine.Read(config => config.DesktopBrightness);
             }
             finally { _loadingSettings = false; }
