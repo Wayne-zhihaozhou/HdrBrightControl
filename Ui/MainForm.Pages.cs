@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -206,6 +206,8 @@ namespace HdrBrightControl
             var brightnessHigh = new ModernButton { Text = "亮度 100", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
             var hdrOn = new ModernButton { Text = "HDR 开", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
             var hdrOff = new ModernButton { Text = "HDR 关", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
+            var screenOff = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 关", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
+            var screenOn = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 开", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
 
             testButton.Click += async (_, _) => await ShowTvResultAsync("测试中...", TvCli.TestConnectionAsync);
             pairButton.Click += async (_, _) => await ShowTvResultAsync("配对中...", TvCli.PairAsync);
@@ -213,6 +215,8 @@ namespace HdrBrightControl
             brightnessHigh.Click += async (_, _) => await ShowTvResultAsync("设置中...", () => SetTestBrightnessAsync(100));
             hdrOn.Click += async (_, _) => await ShowHdrResultAsync("开启中...", true);
             hdrOff.Click += async (_, _) => await ShowHdrResultAsync("关闭中...", false);
+            screenOff.Click += async (_, _) => await ShowTvResultAsync("关闭中...", TvCli.PowerOffAsync);
+            screenOn.Click += async (_, _) => await ShowTvResultAsync("开启中...", TvCli.PowerOnAsync);
 
             var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 4, 0, 0) };
             panel.Controls.Add(testButton);
@@ -221,6 +225,8 @@ namespace HdrBrightControl
             panel.Controls.Add(brightnessHigh);
             panel.Controls.Add(hdrOn);
             panel.Controls.Add(hdrOff);
+            panel.Controls.Add(screenOff);
+            panel.Controls.Add(screenOn);
             panel.Controls.Add(_tvStatusLabel);
             return panel;
         }

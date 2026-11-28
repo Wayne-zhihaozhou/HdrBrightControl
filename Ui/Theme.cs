@@ -43,6 +43,7 @@ namespace HdrBrightControl
         public const string GlyphFolder = "\uE8B7";
         public const string GlyphLink = "\uE71B";
         public const string GlyphDelete = "\uE74D";
+        public const string GlyphPower = "\uE73C";
 
         private static HashSet<string> LoadFamilies()
         {
