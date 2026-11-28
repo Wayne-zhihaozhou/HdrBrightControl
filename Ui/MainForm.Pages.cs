@@ -215,8 +215,8 @@ namespace HdrBrightControl
             brightnessHigh.Click += async (_, _) => await ShowTvResultAsync("设置中...", () => SetTestBrightnessAsync(100));
             hdrOn.Click += async (_, _) => await ShowHdrResultAsync("开启中...", true);
             hdrOff.Click += async (_, _) => await ShowHdrResultAsync("关闭中...", false);
-            screenOff.Click += async (_, _) => await ShowTvResultAsync("正在黑屏...", TvCli.ScreenOffAsync);
-            screenOn.Click += async (_, _) => await ShowTvResultAsync("正在亮屏...", TvCli.ScreenOnAsync);
+            screenOff.Click += async (_, _) => await ShowTvResultAsync("关闭中...", TvCli.PowerOffAsync);
+            screenOn.Click += async (_, _) => await ShowTvResultAsync("开启中...", TvCli.PowerOnAsync);
 
             var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 4, 0, 0) };
             panel.Controls.Add(testButton);
@@ -340,3 +340,4 @@ namespace HdrBrightControl
         }
     }
 }
+

@@ -44,16 +44,6 @@ namespace HdrBrightControl
         {
             return await _service!.PowerOnAsync().ConfigureAwait(false);
         }
-        public static async Task<TvResult> ScreenOffAsync()
-        {
-            return await _service!.SetScreenOffAsync().ConfigureAwait(false);
-        }
-
-        public static async Task<TvResult> ScreenOnAsync()
-        {
-            return await _service!.SetScreenOnAsync().ConfigureAwait(false);
-        }
-
         public static async Task<TvResult> PairAsync()
         {
             return await _service!.PairAsync().ConfigureAwait(false);
@@ -81,3 +71,4 @@ namespace HdrBrightControl
         }
     }
 }
+
