@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -15,8 +15,6 @@ namespace HdrBrightControl
         private const int WindowHeight = 660;
         private const int WindowMinWidth = 660;
         private const int WindowMinHeight = 560;
-        private const int LogTrimThreshold = 200_000;
-        private const int LogKeepLength = 100_000;
         private const int WM_SYSCOMMAND = 0x0112;
         private const int SC_MINIMIZE = 0xF020;
         private const int SC_MINIMIZE_MASK = 0xFFF0;
@@ -51,19 +49,8 @@ namespace HdrBrightControl
         private Label _tvStatusLabel = null!;
         private int _testPageIndex = -1;
 
-        private readonly TextBox _log = new()
-        {
-            Multiline = true,
-            ReadOnly = true,
-            ScrollBars = ScrollBars.Vertical,
-            Dock = DockStyle.Fill,
-            WordWrap = false,
-            BorderStyle = BorderStyle.None
-        };
-
         private bool _loadingSettings;
         private bool _reallyExit;
-        private int _logCursor;
 
         public event EventHandler? HiddenToTray;
 
@@ -93,7 +80,6 @@ namespace HdrBrightControl
             _tabs.AddTab("SDR");
             _tabs.AddTab("测试");
             _tabs.AddTab("设置");
-            _tabs.AddTab("日志");
             root.Controls.Add(_tabs, 0, 0);
 
             AddPage(BuildGamesPage(ProgramListKind.Hdr));
@@ -101,7 +87,6 @@ namespace HdrBrightControl
             _testPageIndex = _pages.Count;
             AddPage(BuildTestPage());
             AddPage(BuildSettingsPage());
-            AddPage(BuildLogPage());
             root.Controls.Add(_content, 0, 1);
 
             AutoScaleDimensions = new SizeF(96F, 96F);
@@ -277,25 +262,9 @@ namespace HdrBrightControl
         {
             var status = _engine.Status;
 
-            AppendNewLogLines();
             UpdateWindowTitle(status);
 
             if (_swHdrControl.Checked != !status.Paused) ApplySwitch(_swHdrControl, !status.Paused);
-        }
-
-        private void AppendNewLogLines()
-        {
-            var lines = _engine.ReadLog(ref _logCursor);
-            if (lines.Length == 0) return;
-
-            _log.AppendText(string.Join(Environment.NewLine, lines) + Environment.NewLine);
-            if (_log.TextLength <= LogTrimThreshold) return;
-
-            int keepFrom = _log.TextLength - LogKeepLength;
-            int lineBreak = _log.Text.IndexOf('\n', 0, keepFrom);
-            int cut = lineBreak >= 0 && lineBreak < keepFrom ? lineBreak + 1 : keepFrom;
-            _log.Select(0, cut);
-            _log.SelectedText = string.Empty;
         }
 
         private void UpdateWindowTitle(EngineStatus status)
@@ -322,4 +291,3 @@ namespace HdrBrightControl
         }
     }
 }
-

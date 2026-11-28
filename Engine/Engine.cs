@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -355,7 +355,21 @@ namespace HdrBrightControl
             if (Interlocked.Exchange(ref _forceHdrQuery, 0) != 1)
                 return;
 
-            if (_hdrSwitch.TryQuery(out bool supported, out bool any))
+            bool queried;
+            bool supported;
+            bool any;
+            try
+            {
+                queried = _hdrSwitch.TryQuery(out supported, out any);
+            }
+            catch (Exception ex)
+            {
+                Log("ERROR", $"查询 HDR 状态异常：{ex.Message}");
+                Interlocked.Exchange(ref _forceHdrQuery, 1);
+                return;
+            }
+
+            if (queried)
             {
                 if (!_apiLogged && _hdrSwitch.ApiDescription != "未知")
                 {
@@ -745,7 +759,16 @@ namespace HdrBrightControl
             _decision.LastAttemptMs = now;
             Log("HDR", $"开启 HDR – {reason}");
 
-            var result = _hdrSwitch.Set(true);
+            HdrSwitchResult result;
+            try
+            {
+                result = _hdrSwitch.Set(true);
+            }
+            catch (Exception ex)
+            {
+                Log("ERROR", $"开启 HDR 时发生异常：{ex.Message}");
+                result = HdrSwitchResult.Failure("开启 HDR 时发生异常：" + ex.Message);
+            }
             if (result.Ok)
             {
                 _hdr.OnByApp = true;
@@ -768,7 +791,16 @@ namespace HdrBrightControl
             _decision.LastAttemptMs = now;
             Log("SDR", $"切换到 SDR – {reason}");
 
-            var result = _hdrSwitch.Set(false);
+            HdrSwitchResult result;
+            try
+            {
+                result = _hdrSwitch.Set(false);
+            }
+            catch (Exception ex)
+            {
+                Log("ERROR", $"切换到 SDR 时发生异常：{ex.Message}");
+                result = HdrSwitchResult.Failure("切换到 SDR 时发生异常：" + ex.Message);
+            }
             if (result.Ok)
             {
                 _hdr.OnByApp = false;

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -57,6 +57,19 @@ namespace HdrBrightControl
         private static string _cachedName = string.Empty;
 
         public static (string ProcessName, string WindowTitle, bool IsFullscreen, int ProcessId) GetActiveWindowInfo()
+        {
+            try
+            {
+                return GetActiveWindowInfoCore();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"获取前台窗口信息失败：{ex.Message}");
+                return (string.Empty, string.Empty, false, 0);
+            }
+        }
+
+        private static (string ProcessName, string WindowTitle, bool IsFullscreen, int ProcessId) GetActiveWindowInfoCore()
         {
             IntPtr hWnd = GetForegroundWindow();
             if (hWnd == IntPtr.Zero) return (string.Empty, string.Empty, false, 0);

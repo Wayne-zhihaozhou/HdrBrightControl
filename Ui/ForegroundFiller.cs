@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Drawing;
@@ -162,13 +162,20 @@ namespace HdrBrightControl
                 _nextAttemptAt = 0;
                 _failedWindow = IntPtr.Zero;
 
-                _hook = SetWinEventHook(
-                    EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventCallback,
-                    0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+                try
+                {
+                    _hook = SetWinEventHook(
+                        EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventCallback,
+                        0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
 
-                _resizeHook = SetWinEventHook(
-                    EVENT_OBJECT_SIZECHANGED, EVENT_OBJECT_LOCATIONCHANGED, IntPtr.Zero, _winEventCallback,
-                    0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+                    _resizeHook = SetWinEventHook(
+                        EVENT_OBJECT_SIZECHANGED, EVENT_OBJECT_LOCATIONCHANGED, IntPtr.Zero, _winEventCallback,
+                        0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+                }
+                catch (Exception ex)
+                {
+                    _log?.Invoke($"前台窗口铺满屏幕 – 安装监听失败：{ex.Message}，将改为定时检查继续尝试。");
+                }
 
                 _log?.Invoke(_hook == IntPtr.Zero
                     ? "前台窗口铺满屏幕 – 已开启，但无法安装前台切换监听；会通过定时检查继续尝试。"
@@ -271,6 +278,24 @@ namespace HdrBrightControl
         }
 
         private void ApplyToForeground()
+        {
+            _applyCts?.Cancel();
+            if (!_enabled || _disposed) return;
+
+            long now = Environment.TickCount64;
+            if (now < _nextAttemptAt) return;
+
+            try
+            {
+                ApplyToForegroundCore();
+            }
+            catch (Exception ex)
+            {
+                _log?.Invoke($"铺满前台窗口异常：{ex.Message}");
+            }
+        }
+
+        private void ApplyToForegroundCore()
         {
             _applyCts?.Cancel();
             if (!_enabled || _disposed) return;

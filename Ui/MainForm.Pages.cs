@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -224,24 +224,6 @@ namespace HdrBrightControl
             panel.Controls.Add(_tvStatusLabel);
             return panel;
         }
-        private Control BuildLogPage()
-        {
-            var card = new RoundedPanel
-            {
-                Radius = 12,
-                BackColor = Theme.Surface,
-                Padding = new Padding(14, 12, 6, 12),
-                Margin = new Padding(0)
-            };
-
-            _log.BackColor = Theme.Surface;
-            _log.ForeColor = Theme.Text;
-            _log.Font = Theme.Mono;
-            Theme.UseDarkScrollbars(_log);
-            card.Controls.Add(_log);
-            return card;
-        }
-
         private static SmoothScrollTable CreateScrollPage()
         {
             var page = new SmoothScrollTable
