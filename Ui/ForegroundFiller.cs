@@ -1,4 +1,6 @@
-using System;
+﻿using System;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -9,17 +11,19 @@ namespace HdrBrightControl
     /// <summary>
     /// Keeps the current foreground window in a windowed, screen-filling state: the window's client area is aligned to
     /// the top-left of its monitor and sized to the monitor's physical resolution. It is not exclusive fullscreen, so
-    /// the taskbar remains visible. Foreground changes are observed through SetWinEventHook, and a low-frequency
-    /// watchdog re-applies the geometry if the window was resized (but never while the user is dragging with the mouse).
-    /// This app's own windows are skipped, so the settings UI stays normal-sized.
+    /// the taskbar remains visible. Foreground changes are observed through SetWinEventHook, as are external resizes, so
+    /// everything here is event-driven - there is no polling timer. This app's own windows are skipped, so the settings
+    /// UI stays normal-sized.
     /// </summary>
     internal sealed class ForegroundFiller : IDisposable
     {
         private const int ForegroundDebounceMs = 150;
-        private const int WatchdogIntervalMs = 1000;
         private const int RetryDelayMs = 600;
 
         private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+        private const uint EVENT_OBJECT_SIZECHANGED = 0x800A;
+        private const uint EVENT_OBJECT_LOCATIONCHANGED = 0x800B;
+
         private const uint WINEVENT_OUTOFCONTEXT = 0x0000;
         private const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
 
@@ -85,7 +89,7 @@ namespace HdrBrightControl
         private static extern bool SetWindowPos(
             IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
 
-        [DllImport("user32.dll", SetLastError = true)]
+        [DllImport("user32.dll")]
         private static extern IntPtr SetWinEventHook(
             uint eventMin, uint eventMax, IntPtr module, WinEventDelegate callback,
             uint processId, uint threadId, uint flags);
@@ -127,14 +131,15 @@ namespace HdrBrightControl
         /// <summary>Hidden control used as a stable UI-thread marshal target for win-event callbacks.</summary>
         private readonly Control _host = new();
         private readonly WinEventDelegate _winEventCallback;
-        // Event-driven debounce (not polling). ObserveForeground() restarts this on every rapid foreground change so it
-        // fires ApplyToForeground() exactly once, ~150ms after the final window settles - a one-shot delay per change.
-        private readonly System.Windows.Forms.Timer _applyTimer = new() { Interval = ForegroundDebounceMs };
 
-        // Controlled fallback polling (defensible exception). SetWinEventHook covers foreground switches but not every
-        // external resize, so this low-frequency watchdog re-applies geometry as a safety net. It is effectively on-demand:
-        // ApplyToForeground() early-returns when the client area already fills the monitor, so it costs almost nothing.
-        private readonly System.Windows.Forms.Timer _watchdog = new() { Interval = WatchdogIntervalMs };
+        // Event-driven debounce (not polling). ObserveForeground()/OnWinEvent() restart this on every rapid change so it
+        // fires ApplyToForeground() exactly once, ~150ms after the final window settles - a one-shot delay per change.
+        private CancellationTokenSource? _applyCts;
+
+        // Event-driven resize safety net (not polling). Besides the foreground-switch hook, SetWinEventHook listens for
+        // external location/size changes of the foreground window and re-applies geometry on demand: ApplyToForeground()
+        // early-returns when the client already fills the monitor or during our own animated move, so it stays cheap.
+        private IntPtr _resizeHook;
 
         private IntPtr _hook;
         private bool _enabled;
@@ -152,8 +157,6 @@ namespace HdrBrightControl
             _winEventCallback = OnWinEvent;
 
             _ = _host.Handle;
-            _applyTimer.Tick += (_, _) => ApplyToForeground();
-            _watchdog.Tick += (_, _) => ApplyToForeground();
         }
 
         /// <summary>Starts or stops managing the foreground window.</summary>
@@ -174,24 +177,33 @@ namespace HdrBrightControl
                     EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventCallback,
                     0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
 
+                // Also listen for external resizes/moves of the foreground window, not just foreground switches.
+                _resizeHook = SetWinEventHook(
+                    EVENT_OBJECT_SIZECHANGED, EVENT_OBJECT_LOCATIONCHANGED, IntPtr.Zero, _winEventCallback,
+                    0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+
                 _log?.Invoke(_hook == IntPtr.Zero
                     ? "前台窗口铺满屏幕 – 已开启，但无法安装前台切换监听；会通过定时检查继续尝试。"
                     : "前台窗口铺满屏幕 – 已开启，切换前台窗口时会自动铺满其所在显示器。");
 
-                _watchdog.Start();
                 ObserveForeground();
                 return;
             }
 
             if (!_enabled) return;
             _enabled = false;
-            _applyTimer.Stop();
-            _watchdog.Stop();
+            _applyCts?.Cancel();
 
             if (_hook != IntPtr.Zero)
             {
                 UnhookWinEvent(_hook);
                 _hook = IntPtr.Zero;
+            }
+
+            if (_resizeHook != IntPtr.Zero)
+            {
+                UnhookWinEvent(_resizeHook);
+                _resizeHook = IntPtr.Zero;
             }
 
             _failedWindow = IntPtr.Zero;
@@ -203,25 +215,54 @@ namespace HdrBrightControl
             if (_disposed) return;
             Enable(false);
             _disposed = true;
-            _applyTimer.Dispose();
-            _watchdog.Dispose();
+            _applyCts?.Cancel();
+            _applyCts = null;
             _host.Dispose();
         }
 
         private void OnWinEvent(
             IntPtr hook, uint eventType, IntPtr window, int objectId, int childId, uint eventThread, uint eventTime)
         {
-            if (!_enabled || eventType != EVENT_SYSTEM_FOREGROUND) return;
+            if (!_enabled) return;
 
             // Out-of-context win-event callbacks arrive on the thread that installed the hook (the UI thread). The
             // BeginInvoke branch only guards against a callback arriving while Enable is called from another thread.
-            if (_host.IsHandleCreated && _host.InvokeRequired)
-                _host.BeginInvoke(new Action(ObserveForeground));
-            else
-                ObserveForeground();
+            if (eventType == EVENT_SYSTEM_FOREGROUND)
+            {
+                if (_host.IsHandleCreated && _host.InvokeRequired)
+                    _host.BeginInvoke(new Action(ObserveForeground));
+                else
+                    ObserveForeground();
+                return;
+            }
+
+            // External location/size change of the foreground window: coalesce rapid events into one apply after settle.
+            if (eventType == EVENT_OBJECT_SIZECHANGED || eventType == EVENT_OBJECT_LOCATIONCHANGED)
+            {
+                ScheduleApplyDebounce();
+            }
         }
 
-        /// <summary>Records the current foreground window and debounces rapid foreground changes.</summary>
+        /// <summary>Cancels any pending debounce and schedules a single ApplyToForeground ~150ms after the last event.</summary>
+        private void ScheduleApplyDebounce()
+        {
+            _applyCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _applyCts = cts;
+
+            Task.Delay(ForegroundDebounceMs, cts.Token)
+                .ContinueWith(
+                    _ =>
+                    {
+                        if (cts.IsCancellationRequested || !_enabled || _disposed) return;
+                        if (_host.IsHandleCreated && _host.InvokeRequired)
+                            _host.Invoke(new Action(ApplyToForeground));
+                        else
+                            ApplyToForeground();
+                    },
+                    CancellationToken.None);
+        }
+
         private void ObserveForeground()
         {
             if (!_enabled || _disposed) return;
@@ -237,8 +278,7 @@ namespace HdrBrightControl
 
             if (now - _foregroundChangedAt < ForegroundDebounceMs)
             {
-                _applyTimer.Stop();
-                _applyTimer.Start();
+                ScheduleApplyDebounce();
                 return;
             }
 
@@ -247,7 +287,7 @@ namespace HdrBrightControl
 
         private void ApplyToForeground()
         {
-            _applyTimer.Stop();
+            _applyCts?.Cancel();
             if (!_enabled || _disposed) return;
 
             long now = Environment.TickCount64;
@@ -322,7 +362,7 @@ namespace HdrBrightControl
             if (ok)
             {
                 _failedWindow = IntPtr.Zero;
-                _log?.Invoke($"已将前台窗口铺满其显示器 – 客户区 {targetWidth}x{targetHeight} @ ({targetX},{targetY})（原 {clientRect.Width}x{clientRect.Height} @ ({clientOrigin.X},{clientOrigin.Y})，窗口 {windowRect.Width}x{windowRect.Height}）。");
+                _log?.Invoke($"已将前台窗口铺满其显示器 - 客户区 {targetWidth}x{targetHeight} @ ({targetX},{targetY})（原 {clientRect.Width}x{clientRect.Height} @ ({clientOrigin.X},{clientOrigin.Y})，窗口 {windowRect.Width}x{windowRect.Height}）。");
                 _nextAttemptAt = now + RetryDelayMs;
                 return;
             }
@@ -361,5 +401,3 @@ namespace HdrBrightControl
         }
     }
 }
-
-

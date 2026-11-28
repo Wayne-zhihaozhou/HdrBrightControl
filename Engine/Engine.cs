@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -82,7 +82,6 @@ namespace HdrBrightControl
         private Thread? _thread;
         private volatile bool _stop;
         private readonly AutoResetEvent _wake = new(false);
-        private System.Threading.Timer? _scanTimer;
 
         private sealed class Snapshot
         {
@@ -211,10 +210,9 @@ namespace HdrBrightControl
             if (_thread is not null) return;
             _stop = false;
             _nextProcessScanMs = 0;
-            // Event-driven foreground detection wakes the loop immediately on window changes. This timer only drives
-            // background process enumeration and deadline fallbacks (SDR-off, brightness settle), which have no OS event.
-            _scanTimer?.Dispose();
-            _scanTimer = new System.Threading.Timer(_ => _wake.Set(), null, 0, ProcessScanPeriodMs);
+            // Foreground / window changes wake this thread immediately through NotifyForegroundChanged() and
+            // InvalidateHdrState(); there is no polling timer now. The loop blocks on _wake until an event fires or the
+            // next scheduled deadline is due (see NextWakeTimeoutMs). Process scan + deadline fallbacks stay correct.
             _thread = new Thread(Run) { Name = "HdrEngine", IsBackground = true };
             _thread.Start();
         }
@@ -235,7 +233,6 @@ namespace HdrBrightControl
         public void Stop()
         {
             _stop = true;
-            _scanTimer?.Dispose();
             _wake.Set();
             _thread?.Join(1000);
             _thread = null;
@@ -295,12 +292,34 @@ namespace HdrBrightControl
                     Log("ERROR", $"引擎错误：{ex.Message}");
                 }
 
-                // Foreground / window changes wake this thread immediately through NotifyForegroundChanged(),
-                // and display-power events through InvalidateHdrState(). The scan timer wakes it on ProcessScanPeriodMs
-                // for background process enumeration and deadline fallbacks. This long timeout is only a safety net
-                // for the rare missed event; HDR / brightness now react to window switches without waiting for a poll tick.
-                _wake.WaitOne(FallbackWaitMs);
+                // No polling timer drives this loop: foreground / window changes wake it immediately through
+                // NotifyForegroundChanged() and InvalidateHdrState(), otherwise it blocks until the next scheduled
+                // deadline is due (see NextWakeTimeoutMs). It wakes on an event or a genuine deadline - never on a poll.
+                long now = _clock.NowMs;
+                _wake.WaitOne(NextWakeTimeoutMs(now));
             }
+        }
+
+        /// <summary>
+        /// How long the loop should block before its next evaluation. Returns the time until the earliest scheduled
+        /// deadline (process scan, external-hold check, SDR fallback, brightness write/verify) so the thread wakes
+        /// exactly when something is due - or immediately on an event. When nothing is scheduled it returns a bounded
+        /// safety-net wait instead of a fixed-interval poll. This replaces the old 1-second scan timer: the loop no
+        /// longer wakes on a schedule, only on events or genuine deadlines.
+        /// </summary>
+        private int NextWakeTimeoutMs(long now)
+        {
+            long due = long.MaxValue;
+            if (_nextProcessScanMs > 0 && _nextProcessScanMs < due) due = _nextProcessScanMs;
+            if (_nextExternalCheckMs > 0 && _nextExternalCheckMs < due) due = _nextExternalCheckMs;
+            if (_decision.SdrFallbackAtMs > 0 && _decision.SdrFallbackAtMs < due) due = _decision.SdrFallbackAtMs;
+            if (_brightness.NextAttemptMs > 0 && _brightness.NextAttemptMs < due) due = _brightness.NextAttemptMs;
+            if (_brightness.VerifyAtMs > 0 && _brightness.VerifyAtMs < due) due = _brightness.VerifyAtMs;
+
+            if (due == long.MaxValue) return FallbackWaitMs;
+            int remaining = (int)(due - now);
+            if (remaining <= 0) return 0;
+            return Math.Min(FallbackWaitMs, remaining);
         }
 
         private Snapshot GetSnapshot()
