@@ -208,6 +208,8 @@ namespace HdrBrightControl
             var hdrOff = new ModernButton { Text = "HDR 关", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
             var screenOff = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 关", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
             var screenOn = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 开", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
+            _toolTip.SetToolTip(screenOff, "将电视屏幕变为黑屏，电视保持开机（不重启）。");
+            _toolTip.SetToolTip(screenOn, "恢复屏幕显示，回到关闭前的亮度。");
 
             testButton.Click += async (_, _) => await ShowTvResultAsync("测试中...", TvCli.TestConnectionAsync);
             pairButton.Click += async (_, _) => await ShowTvResultAsync("配对中...", TvCli.PairAsync);
@@ -215,8 +217,8 @@ namespace HdrBrightControl
             brightnessHigh.Click += async (_, _) => await ShowTvResultAsync("设置中...", () => SetTestBrightnessAsync(100));
             hdrOn.Click += async (_, _) => await ShowHdrResultAsync("开启中...", true);
             hdrOff.Click += async (_, _) => await ShowHdrResultAsync("关闭中...", false);
-            screenOff.Click += async (_, _) => await ShowTvResultAsync("关闭中...", TvCli.PowerOffAsync);
-            screenOn.Click += async (_, _) => await ShowTvResultAsync("开启中...", TvCli.PowerOnAsync);
+            screenOff.Click += async (_, _) => await ShowTvResultAsync("关闭中...", TvCli.SetScreenOffAsync);
+            screenOn.Click += async (_, _) => await ShowTvResultAsync("开启中...", TvCli.SetScreenOnAsync);
 
             var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 4, 0, 0) };
             panel.Controls.Add(testButton);
