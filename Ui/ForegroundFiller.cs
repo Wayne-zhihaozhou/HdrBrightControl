@@ -10,7 +10,7 @@ namespace HdrBrightControl
 {
     internal sealed class ForegroundFiller : IDisposable
     {
-        private const int ForegroundDebounceMs = 150;
+        private const int ForegroundDebounceMs = 10;
         private const int RetryDelayMs = 600;
 
         private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
@@ -429,4 +429,3 @@ namespace HdrBrightControl
         }
     }
 }
-
