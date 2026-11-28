@@ -25,11 +25,6 @@ namespace HdrBrightControl
         private const uint SWP_NOZORDER = 0x0004;
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_ASYNCWINDOWPOS = 0x4000;
-        private const int GWL_STYLE = -16;
-        private const int GWL_EXSTYLE = -20;
-        private const int GW_OWNER = 4;
-        private const uint WS_DLGSTYLE = 0x00C00000;
-        private const uint WS_EX_TOOLWINDOW = 0x00000080;
 
         private const int VK_LBUTTON = 0x01;
         private const int VK_RBUTTON = 0x02;
@@ -95,11 +90,6 @@ namespace HdrBrightControl
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool UnhookWinEvent(IntPtr hook);
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetWindow(IntPtr window, int command);
 
         [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int virtualKey);
@@ -328,7 +318,6 @@ namespace HdrBrightControl
             if (MouseButtonDown()) return;
 
             if (IsShellInfrastructureWindow(foreground)) return;
-            if (IsTransientUiWindow(foreground)) return;
 
             if (IsIconic(foreground) || IsZoomed(foreground))
                 ShowWindow(foreground, SW_RESTORE);
@@ -406,31 +395,7 @@ namespace HdrBrightControl
             return className.ToString() is
                 "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or
                 "TrayNotifyWnd" or "TaskListThumbnailWnd" or "XamlExplorerHostIslandWindow" or
-                "MultitaskingViewFrame" or "SystemToast";
-        }
-
-        private static bool IsTransientUiWindow(IntPtr window)
-        {
-            var className = new StringBuilder(128);
-            if (GetClassName(window, className, className.Capacity) > 0 &&
-                className.ToString() is "#32768" or "ContextMenuPopupWnd")
-                return true;
-
-            var exStyle = (uint)GetWindowLongPtr(window, GWL_EXSTYLE);
-            if ((exStyle & WS_EX_TOOLWINDOW) != 0) return true;
-
-            var style = (uint)GetWindowLongPtr(window, GWL_STYLE);
-            if ((style & WS_DLGSTYLE) != 0) return true;
-
-            return IsOwnedByShellWindow(window);
-        }
-
-        private static bool IsOwnedByShellWindow(IntPtr window)
-        {
-            IntPtr owner = GetWindow(window, GW_OWNER);
-            if (owner == IntPtr.Zero) return false;
-
-            return IsShellInfrastructureWindow(owner);
+                "MultitaskingViewFrame";
         }
     }
 }
