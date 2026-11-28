@@ -26,6 +26,8 @@ namespace HdrBrightControl
 
         private LgeTvClient? _client;
         private string? _tvIp;
+        private int? _screenOffFrom;
+        private int? _screenOffFromBack;
         private readonly IAppLog _log;
         private readonly ITvClientKeyStore _keyStore;
 
@@ -209,6 +211,132 @@ namespace HdrBrightControl
             catch (Exception ex)
             {
                 return Fail($"{label}失败: {ex.Message}");
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        public async Task<TvResult> SetScreenOffAsync()
+        {
+            var bright = await ReadPictureSettingAsync("brightness", CancellationToken.None).ConfigureAwait(false);
+            var back = await ReadPictureSettingAsync("backlight", CancellationToken.None).ConfigureAwait(false);
+            _screenOffFrom = bright;
+            _screenOffFromBack = back;
+
+            var r1 = await SetPictureSettingAsync("brightness", 0, CancellationToken.None).ConfigureAwait(false);
+            if (!r1.Success) return r1;
+            return await SetPictureSettingAsync("backlight", 0, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        public async Task<TvResult> SetScreenOnAsync()
+        {
+            int bright = _screenOffFrom is int b ? b : (int)BrightnessRange.Default;
+            int back = _screenOffFromBack is int bk ? bk : (int)BrightnessRange.Default;
+            _screenOffFrom = null;
+            _screenOffFromBack = null;
+
+            var r1 = await SetPictureSettingAsync("brightness", bright, CancellationToken.None).ConfigureAwait(false);
+            if (!r1.Success) return r1;
+            var r2 = await SetPictureSettingAsync("backlight", back, CancellationToken.None).ConfigureAwait(false);
+            if (r2.Success)
+                return new TvResult(true, $"屏幕已打开（亮度 {bright}，背光 {back}）");
+            return r2;
+        }
+
+        private async Task<int?> ReadPictureSettingAsync(string key, CancellationToken ct)
+        {
+            await _gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                var client = await EnsureConnectedAsync(ct).ConfigureAwait(false);
+                if (client == null) return null;
+
+                var payload = new Dictionary<string, object> { ["category"] = PictureCategory, ["keys"] = new[] { key } };
+                var response = await client.RequestAsync(GetSystemSettingsUri, payload, ReadRequestTimeoutMs, ct).ConfigureAwait(false);
+                if (response.ValueKind == JsonValueKind.Object && response.TryGetProperty("payload", out var p) && p.ValueKind == JsonValueKind.Object
+                    && p.TryGetProperty("settings", out var s) && s.ValueKind == JsonValueKind.Object
+                    && s.TryGetProperty(key, out var v))
+                {
+                    return v.ValueKind switch
+                    {
+                        JsonValueKind.Number => v.GetInt32(),
+                        JsonValueKind.String when int.TryParse(v.GetString(), out var n) => n,
+                        _ => null,
+                    };
+                }
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        private async Task<TvResult> SetPictureSettingAsync(string key, int value, CancellationToken ct)
+        {
+            await _gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                var client = await EnsureConnectedAsync(ct).ConfigureAwait(false);
+                if (client == null) return Fail("无法连接电视，请确认电视已开机并与电脑处于同一网络");
+
+                var lunaParams = new Dictionary<string, object>
+                {
+                    ["category"] = PictureCategory,
+                    ["settings"] = new Dictionary<string, object> { [key] = value.ToString() },
+                };
+                var callback = new Dictionary<string, object> { ["uri"] = LunaSetSystemSettings, ["params"] = lunaParams };
+                var alert = new Dictionary<string, object>
+                {
+                    ["message"] = " ",
+                    ["buttons"] = new object[]
+                    {
+                        new Dictionary<string, object>
+                        {
+                            ["label"] = " ",
+                            ["onClick"] = LunaSetSystemSettings,
+                            ["params"] = lunaParams,
+                        },
+                    },
+                    ["onclose"] = callback,
+                    ["onfail"] = callback,
+                };
+
+                var response = await client.RequestAsync(CreateAlertUri, alert, SettingRequestTimeoutMs, ct).ConfigureAwait(false);
+                string? alertId = null;
+                if (response.ValueKind == JsonValueKind.Object && response.TryGetProperty("payload", out var p) && p.ValueKind == JsonValueKind.Object
+                    && p.TryGetProperty("alertId", out var aid))
+                {
+                    alertId = aid.ValueKind switch
+                    {
+                        JsonValueKind.String => aid.GetString(),
+                        JsonValueKind.Number => aid.GetInt32().ToString(),
+                        _ => null,
+                    };
+                }
+                if (string.IsNullOrEmpty(alertId))
+                    return Fail("createAlert 未返回 alertId，无法写入");
+
+                try
+                {
+                    await client.RequestAsync(CloseAlertUri, new Dictionary<string, object> { ["alertId"] = alertId }, AlertRequestTimeoutMs, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _log.WriteLine($"[TV] closeAlert 未确认（{ex.Message}），设置仍由关闭回调写入");
+                }
+
+                _log.WriteLine($"[TV] 已设置 {key}={value}");
+                return new TvResult(true, $"已设置 {key}={value}");
+            }
+            catch (Exception ex)
+            {
+                return Fail($"{key} 设置失败: {ex.Message}");
             }
             finally
             {
@@ -413,4 +541,3 @@ namespace HdrBrightControl
         }
     }
 }
-
