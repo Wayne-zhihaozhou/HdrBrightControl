@@ -31,8 +31,8 @@ namespace HdrBrightControl
         public static readonly string ConfigPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HdrBrightControl", "config.json");
 
-        public static readonly string LogPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HdrBrightControl", "log.txt");
+        // 日志与 exe 同目录，便于随程序一起查看/清理。
+        public static readonly string LogPath = Path.Combine(AppContext.BaseDirectory, "log.txt");
 
         private const int ProcessScanPeriodMs = 1000;
         private const int SwitchSpacingMs = 1500;
