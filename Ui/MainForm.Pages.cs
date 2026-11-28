@@ -208,7 +208,8 @@ namespace HdrBrightControl
             var hdrOff = new ModernButton { Text = "HDR 关", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
             var screenOff = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 关", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
             var screenOn = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 开", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
-
+            var blackScreen = new ModernButton { Text = "纯黑屏", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
+            var restoreScreen = new ModernButton { Text = "退出黑屏", AutoSize = true, Margin = new Padding(0, 0, ButtonSpacing, 0) };
             testButton.Click += async (_, _) => await ShowTvResultAsync("测试中...", TvCli.TestConnectionAsync);
             pairButton.Click += async (_, _) => await ShowTvResultAsync("配对中...", TvCli.PairAsync);
             brightnessLow.Click += async (_, _) => await ShowTvResultAsync("设置中...", () => SetTestBrightnessAsync(0));
@@ -217,7 +218,8 @@ namespace HdrBrightControl
             hdrOff.Click += async (_, _) => await ShowHdrResultAsync("关闭中...", false);
             screenOff.Click += async (_, _) => await ShowTvResultAsync("关闭中...", TvCli.PowerOffAsync);
             screenOn.Click += async (_, _) => await ShowTvResultAsync("开启中...", TvCli.PowerOnAsync);
-
+            blackScreen.Click += (_, _) => { _showBlackScreen(); _tvStatusLabel.Text = "已纯黑屏（每个像素 000000，等同关机）。"; _tvStatusLabel.ForeColor = Color.Green; };
+            restoreScreen.Click += (_, _) => { _hideBlackScreen(); _tvStatusLabel.Text = "已退出黑屏，恢复画面。"; _tvStatusLabel.ForeColor = Color.Green; };
             var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 4, 0, 0) };
             panel.Controls.Add(testButton);
             panel.Controls.Add(pairButton);
@@ -227,6 +229,8 @@ namespace HdrBrightControl
             panel.Controls.Add(hdrOff);
             panel.Controls.Add(screenOff);
             panel.Controls.Add(screenOn);
+            panel.Controls.Add(blackScreen);
+            panel.Controls.Add(restoreScreen);
             panel.Controls.Add(_tvStatusLabel);
             return panel;
         }
