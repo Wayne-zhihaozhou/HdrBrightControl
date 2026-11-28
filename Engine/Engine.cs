@@ -53,7 +53,7 @@ namespace HdrBrightControl
         private const int BrightnessRetryDelayMs = 2000;
         private const int BrightnessMaxAttempts = 5;
         private const long NeverHappenedMs = long.MinValue / 2;
-        private const int DefaultEngineWaitMs = 100;
+        private const int FallbackWaitMs = 5000;       // idle safety net only; foreground changes wake immediately via events
 
         /// <summary>Process name of this app, lower case: its own window is not content that decides anything.</summary>
         public static readonly string SelfProcessName = ResolveSelfProcessName();
@@ -78,6 +78,7 @@ namespace HdrBrightControl
         private Thread? _thread;
         private volatile bool _stop;
         private readonly AutoResetEvent _wake = new(false);
+        private System.Threading.Timer? _scanTimer;
 
         private sealed class Snapshot
         {
@@ -198,10 +199,14 @@ namespace HdrBrightControl
 
         public void Start()
         {
-            Log("INFO", "HDR亮控 已启动 – 监控中。");
-            ApplyBrightnessControlSettings();
-
-            _thread = new Thread(Run) { IsBackground = true, Name = "HdrEngine" };
+            if (_thread is not null) return;
+            _stop = false;
+            _nextProcessScanMs = 0;
+            // Event-driven foreground detection wakes the loop immediately on window changes. This timer only drives
+            // background process enumeration and deadline fallbacks (SDR-off, brightness settle), which have no OS event.
+            _scanTimer?.Dispose();
+            _scanTimer = new System.Threading.Timer(_ => _wake.Set(), null, 0, ProcessScanPeriodMs);
+            _thread = new Thread(Run) { Name = "HdrEngine", IsBackground = true };
             _thread.Start();
         }
 
@@ -221,16 +226,10 @@ namespace HdrBrightControl
         public void Stop()
         {
             _stop = true;
+            _scanTimer?.Dispose();
             _wake.Set();
-
-            bool finished = true;
-            try { finished = _thread == null || _thread.Join(2000); } catch { }
-            if (finished)
-            {
-                TvCli.Shutdown();
-                RestoreSdrOnExit();
-            }
-            lock (Sync) Save();
+            _thread?.Join(1000);
+            _thread = null;
         }
 
         /// <summary>
@@ -270,24 +269,28 @@ namespace HdrBrightControl
             _wake.Set();
         }
 
+        /// <summary>Wake the engine immediately after a foreground / window change so it re-evaluates HDR and brightness.</summary>
+        public void NotifyForegroundChanged() => _wake.Set();
+
         private void Run()
         {
             while (!_stop)
             {
-                int waitMs = DefaultEngineWaitMs;
                 try
                 {
                     var snapshot = GetSnapshot();
-                    waitMs = snapshot.TickMs;
                     Tick(snapshot);
                 }
                 catch (Exception ex)
                 {
                     Log("ERROR", $"引擎错误：{ex.Message}");
-                    waitMs = 1000;
                 }
 
-                _wake.WaitOne(waitMs);
+                // Foreground / window changes wake this thread immediately through NotifyForegroundChanged(),
+                // and display-power events through InvalidateHdrState(). The scan timer wakes it on ProcessScanPeriodMs
+                // for background process enumeration and deadline fallbacks. This long timeout is only a safety net
+                // for the rare missed event; HDR / brightness now react to window switches without waiting for a poll tick.
+                _wake.WaitOne(FallbackWaitMs);
             }
         }
 
