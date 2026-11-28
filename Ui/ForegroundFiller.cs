@@ -26,6 +26,10 @@ namespace HdrBrightControl
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_ASYNCWINDOWPOS = 0x4000;
 
+        private const int GWL_STYLE = -16;
+        private const int GW_OWNER = 4;
+        private const uint WS_MAXIMIZEBOX = 0x00020000;
+
         private const int VK_LBUTTON = 0x01;
         private const int VK_RBUTTON = 0x02;
         private const int VK_MBUTTON = 0x04;
@@ -90,6 +94,12 @@ namespace HdrBrightControl
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool UnhookWinEvent(IntPtr hook);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr window, int command);
 
         [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int virtualKey);
@@ -319,6 +329,12 @@ namespace HdrBrightControl
 
             if (IsShellInfrastructureWindow(foreground)) return;
 
+            // 只调整有最大化框的应用主窗口；菜单/弹窗/工具窗等无最大化框，直接跳过。
+            if (!HasMaximizeBox(foreground)) return;
+
+            // 由 shell 拥有的顶层弹窗（如任务栏右键菜单）即便在前台也不填满。
+            if (IsOwnedByShellWindow(foreground)) return;
+
             if (IsIconic(foreground) || IsZoomed(foreground))
                 ShowWindow(foreground, SW_RESTORE);
 
@@ -396,6 +412,20 @@ namespace HdrBrightControl
                 "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or
                 "TrayNotifyWnd" or "TaskListThumbnailWnd" or "XamlExplorerHostIslandWindow" or
                 "MultitaskingViewFrame";
+        }
+
+        private static bool HasMaximizeBox(IntPtr window)
+        {
+            var style = (uint)GetWindowLongPtr(window, GWL_STYLE);
+            return (style & WS_MAXIMIZEBOX) != 0;
+        }
+
+        private static bool IsOwnedByShellWindow(IntPtr window)
+        {
+            IntPtr owner = GetWindow(window, GW_OWNER);
+            if (owner == IntPtr.Zero) return false;
+
+            return IsShellInfrastructureWindow(owner);
         }
     }
 }
