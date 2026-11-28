@@ -181,40 +181,6 @@ namespace HdrBrightControl
             }
         }
 
-        public async Task<TvResult> PowerOffAsync()
-        {
-            return await ControlPowerAsync("ssap://system/turnOff", "关机", "电视已关闭");
-        }
-
-        public async Task<TvResult> PowerOnAsync()
-        {
-            return await ControlPowerAsync("ssap://system/turnOn", "开机", "电视已开启");
-        }
-
-        private async Task<TvResult> ControlPowerAsync(string uri, string label, string okText)
-        {
-            await _gate.WaitAsync().ConfigureAwait(false);
-            try
-            {
-                var client = await EnsureConnectedAsync(CancellationToken.None).ConfigureAwait(false);
-                if (client == null) return Fail("无法连接电视，请确认电视已开机并与电脑处于同一网络");
-
-                var response = await client.RequestAsync(uri, new Dictionary<string, object>(), SettingRequestTimeoutMs, CancellationToken.None).ConfigureAwait(false);
-                if (!IsSuccessfulResponse(response))
-                    return Fail($"{label}失败: {DescribeFailure(response)}");
-
-                _log.WriteLine($"[TV] 已{label}");
-                return new TvResult(true, okText);
-            }
-            catch (Exception ex)
-            {
-                return Fail($"{label}失败: {ex.Message}");
-            }
-            finally
-            {
-                _gate.Release();
-            }
-        }
         public void Shutdown()
         {
             lock (_sync)

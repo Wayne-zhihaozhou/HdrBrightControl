@@ -206,8 +206,6 @@ namespace HdrBrightControl
             var brightnessHigh = new ModernButton { Text = "亮度 100", AutoSize = true, Margin = new Padding(ButtonSpacing) };
             var hdrOn = new ModernButton { Text = "HDR 开", AutoSize = true, Margin = new Padding(ButtonSpacing) };
             var hdrOff = new ModernButton { Text = "HDR 关", AutoSize = true, Margin = new Padding(ButtonSpacing) };
-            var screenOff = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 关", AutoSize = true, Margin = new Padding(ButtonSpacing) };
-            var screenOn = new ModernButton { Glyph = Theme.GlyphPower, Text = "屏幕 开", AutoSize = true, Margin = new Padding(ButtonSpacing) };
             var blackScreen = new ModernButton { Text = "纯黑屏", AutoSize = true, Margin = new Padding(ButtonSpacing) };
             var restoreScreen = new ModernButton { Text = "退出黑屏", AutoSize = true, Margin = new Padding(ButtonSpacing) };
 
@@ -217,8 +215,6 @@ namespace HdrBrightControl
             _toolTip.SetToolTip(brightnessHigh, "将电视亮度设为 100");
             _toolTip.SetToolTip(hdrOn, "强制开启电视 HDR");
             _toolTip.SetToolTip(hdrOff, "强制关闭电视 HDR");
-            _toolTip.SetToolTip(screenOff, "关闭电视屏幕（安全）");
-            _toolTip.SetToolTip(screenOn, "开启电视屏幕");
             _toolTip.SetToolTip(blackScreen, "显示纯黑屏（每个像素 000000，等同关机）");
             _toolTip.SetToolTip(restoreScreen, "退出纯黑屏，恢复画面");
 
@@ -228,8 +224,6 @@ namespace HdrBrightControl
             brightnessHigh.Click += async (_, _) => await ShowTvResultAsync("设置中...", () => SetTestBrightnessAsync(100));
             hdrOn.Click += async (_, _) => await ShowHdrResultAsync("开启中...", true);
             hdrOff.Click += async (_, _) => await ShowHdrResultAsync("关闭中...", false);
-            screenOff.Click += async (_, _) => await ShowTvResultAsync("关闭中...", TvCli.PowerOffAsync);
-            screenOn.Click += async (_, _) => await ShowTvResultAsync("开启中...", TvCli.PowerOnAsync);
             blackScreen.Click += (_, _) => { _showBlackScreen(); _tvStatusLabel.Text = "已纯黑屏（每个像素 000000，等同关机）。"; _tvStatusLabel.ForeColor = Color.Green; };
             restoreScreen.Click += (_, _) => { _hideBlackScreen(); _tvStatusLabel.Text = "已退出黑屏，恢复画面。"; _tvStatusLabel.ForeColor = Color.Green; };
 
@@ -248,8 +242,6 @@ namespace HdrBrightControl
             panel.Controls.Add(brightnessHigh);
             panel.Controls.Add(hdrOn);
             panel.Controls.Add(hdrOff);
-            panel.Controls.Add(screenOff);
-            panel.Controls.Add(screenOn);
             panel.Controls.Add(blackScreen);
             panel.Controls.Add(restoreScreen);
             panel.Controls.Add(_tvStatusLabel);
