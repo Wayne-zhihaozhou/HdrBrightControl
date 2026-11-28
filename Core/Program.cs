@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -37,7 +37,9 @@ namespace HdrBrightControl
         public TrayAppContext(HdrEngine engine, TvBrightnessService tvService, IStartupManager startup, SingleInstance instance)
         {
             _engine = engine;
-            _filler = new ForegroundFiller(message => _engine.Log("WINDOW", message));
+            _filler = new ForegroundFiller(
+                message => _engine.Log("WINDOW", message),
+                () => _engine.NotifyForegroundChanged());
             _tvService = tvService;
             _startup = startup;
             _instance = instance;

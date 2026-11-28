@@ -132,6 +132,9 @@ namespace HdrBrightControl
         private readonly Control _host = new();
         private readonly WinEventDelegate _winEventCallback;
 
+        /// <summary>Called on the UI thread whenever the foreground window changes, so the caller can wake its engine without polling.</summary>
+        private readonly Action? _onForegroundChanged;
+
         // Event-driven debounce (not polling). ObserveForeground()/OnWinEvent() restart this on every rapid change so it
         // fires ApplyToForeground() exactly once, ~150ms after the final window settles - a one-shot delay per change.
         private CancellationTokenSource? _applyCts;
@@ -151,9 +154,10 @@ namespace HdrBrightControl
         private IntPtr _failedWindow;
         private int _failedError;
 
-        public ForegroundFiller(Action<string>? log = null)
+        public ForegroundFiller(Action<string>? log = null, Action? onForegroundChanged = null)
         {
             _log = log;
+            _onForegroundChanged = onForegroundChanged;
             _winEventCallback = OnWinEvent;
 
             _ = _host.Handle;
@@ -233,6 +237,8 @@ namespace HdrBrightControl
                     _host.BeginInvoke(new Action(ObserveForeground));
                 else
                     ObserveForeground();
+                // Wake the engine immediately so it re-evaluates HDR/brightness on the new foreground instead of polling.
+                _onForegroundChanged?.Invoke();
                 return;
             }
 
