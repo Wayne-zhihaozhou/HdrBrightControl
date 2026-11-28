@@ -5,10 +5,6 @@ using System.Windows.Forms;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// Keeps a single copy of the application alive. The first process owns the mutex and listens for activation
-    /// requests; every later process asks that copy to show its window and then exits without creating any UI.
-    /// </summary>
     internal sealed class SingleInstance : IDisposable
     {
         private const string MutexName = @"Local\HdrBrightControl.SingleInstance";
@@ -34,10 +30,6 @@ namespace HdrBrightControl
             _activationSignal = activationSignal;
         }
 
-        /// <summary>
-        /// Returns the running copy of the application, or <c>null</c> when another copy already holds the mutex.
-        /// In that case the running copy has been asked to show its window and the caller must exit immediately.
-        /// </summary>
         public static SingleInstance? TryStartPrimary()
         {
             var mutex = new Mutex(false, MutexName);
@@ -51,10 +43,6 @@ namespace HdrBrightControl
             return new SingleInstance(mutex, new EventWaitHandle(false, EventResetMode.AutoReset, ActivationEventName));
         }
 
-        /// <summary>
-        /// Runs <paramref name="showWindow"/> on the UI thread of <paramref name="dispatcher"/> whenever another copy
-        /// of the executable is launched. Call once on the UI thread, before the message loop starts pumping.
-        /// </summary>
         public void ListenForActivationRequests(Control dispatcher, Action showWindow)
         {
             _dispatcher = dispatcher;
@@ -99,10 +87,6 @@ namespace HdrBrightControl
                 DispatchShowWindow();
         }
 
-        /// <summary>
-        /// Posts the activation to the UI thread. A launch can race with the exit of the running copy, and then the
-        /// dispatcher window is already gone; the request is dropped because the launching process takes over as primary.
-        /// </summary>
         private void DispatchShowWindow()
         {
             Control? dispatcher = _dispatcher;
@@ -132,3 +116,4 @@ namespace HdrBrightControl
         }
     }
 }
+

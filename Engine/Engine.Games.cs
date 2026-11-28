@@ -15,7 +15,6 @@ namespace HdrBrightControl
             return trimmed.ToLowerInvariant();
         }
 
-        /// <summary>Rows for one of the two lists: every library game (real name, source, icon) plus its own programs.</summary>
         public List<GameRow> GetGameRows(ProgramListKind kind = ProgramListKind.Hdr)
         {
             lock (Sync)
@@ -78,7 +77,6 @@ namespace HdrBrightControl
             Log("BRIGHT", $"'{displayName}' 亮度设为 {value}");
         }
 
-        /// <summary>Adds a program to one of the two lists; it is removed from the other one.</summary>
         public bool AddGame(string procName, string? exePath = null, ProgramListKind kind = ProgramListKind.Hdr)
         {
             if (string.IsNullOrWhiteSpace(procName) ||
@@ -147,3 +145,4 @@ namespace HdrBrightControl
         }
     }
 }
+

@@ -3,11 +3,6 @@ using System.Runtime.InteropServices;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// Brings a window to the foreground even when another process currently owns the foreground role.
-    /// Show/Activate alone is not enough in that case, so the calling thread temporarily attaches to the input queue
-    /// of the foreground thread, which makes the activation request acceptable to Windows.
-    /// </summary>
     internal static class WindowActivation
     {
         private const int ShowRestored = 9;
@@ -70,3 +65,4 @@ namespace HdrBrightControl
         }
     }
 }
+

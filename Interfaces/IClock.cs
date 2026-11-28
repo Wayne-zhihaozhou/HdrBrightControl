@@ -12,3 +12,4 @@ namespace HdrBrightControl
         public long NowMs => Environment.TickCount64;
     }
 }
+

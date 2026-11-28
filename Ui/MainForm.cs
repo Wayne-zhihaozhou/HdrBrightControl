@@ -5,11 +5,6 @@ using System.Windows.Forms;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// The settings window: a segmented tab bar and four pages (games, test, settings, log).
-    /// Layout values are in 96-DPI pixels; WinForms scales them for the actual display DPI.
-    /// Closing or minimizing hides it to the tray; the tray context disposes it a few seconds later to free memory.
-    /// </summary>
     public sealed partial class MainForm : Form
     {
         private const int CardWidth = 680;
@@ -155,13 +150,11 @@ namespace HdrBrightControl
                 _pages[i].Visible = i == index;
         }
 
-        /// <summary>Shows a page.</summary>
         private void OnPageSelected(int index)
         {
             ShowPage(index);
         }
 
-        /// <summary>Centres the content in a column of at most <see cref="MaxContentWidth"/> (wide / maximized windows).</summary>
         private void UpdateContentWidth()
         {
             if (_root == null) return;
@@ -237,7 +230,6 @@ namespace HdrBrightControl
             };
         }
 
-        /// <summary>Sets a switch without running its handler (the value comes from the engine).</summary>
         private void ApplySwitch(ToggleSwitch toggle, bool value)
         {
             _loadingSettings = true;
@@ -269,10 +261,6 @@ namespace HdrBrightControl
             HiddenToTray?.Invoke(this, EventArgs.Empty);
         }
 
-        /// <summary>
-        /// The title bar's minimize button hides the window straight to the tray – no minimize animation to a taskbar
-        /// button that disappears right after. (Win+D / Win+M still minimize; Resize then hides the window.)
-        /// </summary>
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == WM_SYSCOMMAND && ((int)m.WParam.ToInt64() & SC_MINIMIZE_MASK) == SC_MINIMIZE)
@@ -285,7 +273,6 @@ namespace HdrBrightControl
 
         public void AllowExit() => _reallyExit = true;
 
-        /// <summary>Called on the UI thread while the window is visible.</summary>
         public void RefreshView()
         {
             var status = _engine.Status;
@@ -335,3 +322,4 @@ namespace HdrBrightControl
         }
     }
 }
+

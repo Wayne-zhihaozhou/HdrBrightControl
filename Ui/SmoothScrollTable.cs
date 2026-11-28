@@ -4,10 +4,6 @@ using System.Windows.Forms;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// TableLayoutPanel with smooth, animated mouse-wheel scrolling (settings and test pages).
-    /// The native scrollbar still works for dragging; the animation picks up from wherever it is.
-    /// </summary>
     public sealed class SmoothScrollTable : TableLayoutPanel
     {
         private readonly FrameLoop _animation;
@@ -25,7 +21,6 @@ namespace HdrBrightControl
             };
         }
 
-        /// <summary>Adds a row of the given height in 96-DPI pixels and puts <paramref name="control"/> in it.</summary>
         public void AddRow(Control control, int height)
         {
             RowStyles.Add(new RowStyle(SizeType.Absolute, height));
@@ -33,12 +28,6 @@ namespace HdrBrightControl
             Controls.Add(control, 0, RowCount - 1);
         }
 
-        /// <summary>
-        /// Ends the table with a row that takes the height the content leaves over, so a short page keeps its rows at
-        /// their own height instead of stretching the last one. It has to be a real row with a control: TableLayoutPanel
-        /// hands the remaining height to the last row of the table and lays out no row without a control at all.
-        /// A percentage row cannot be used here: it would make the table always as tall as the visible area.
-        /// </summary>
         public void AddFillerRow()
         {
             RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
@@ -95,3 +84,4 @@ namespace HdrBrightControl
         }
     }
 }
+

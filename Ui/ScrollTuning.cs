@@ -1,6 +1,5 @@
 namespace HdrBrightControl
 {
-    /// <summary>Scroll tuning constants shared by GameList and SmoothScrollTable.</summary>
     internal static class ScrollTuning
     {
         public const double GlideRate = 8.5;
@@ -13,3 +12,4 @@ namespace HdrBrightControl
         public const float WheelRowFactor = 1.2f;
     }
 }
+

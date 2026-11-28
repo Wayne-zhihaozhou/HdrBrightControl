@@ -6,3 +6,4 @@ namespace HdrBrightControl
         void WriteLine(string line);
     }
 }
+

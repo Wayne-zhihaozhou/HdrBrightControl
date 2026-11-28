@@ -205,3 +205,4 @@ namespace HdrBrightControl
         }
     }
 }
+

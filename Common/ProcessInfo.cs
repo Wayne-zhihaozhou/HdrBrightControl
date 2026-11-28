@@ -5,11 +5,6 @@ using Microsoft.Win32;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// Exe path of another process using only PROCESS_QUERY_LIMITED_INFORMATION (the same access Task Manager uses).
-    /// Never reads the process's memory (Process.MainModule does), which matters for games protected by kernel
-    /// anti-cheat systems: they watch for handles with memory access to the game.
-    /// </summary>
     public static class ProcessPaths
     {
         private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
@@ -44,7 +39,6 @@ namespace HdrBrightControl
         }
     }
 
-    /// <summary>Process name constants and shell process detection.</summary>
     public static class ProcessNames
     {
         public const string Explorer = "explorer";
@@ -54,7 +48,6 @@ namespace HdrBrightControl
         public static bool IsShell(string processName) =>
             processName is Explorer or SearchHost;
 
-        /// <summary>True while at least one process with this name runs.</summary>
         public static bool IsRunning(string processName)
         {
             try
@@ -70,7 +63,6 @@ namespace HdrBrightControl
         }
     }
 
-    /// <summary>The real Windows version for the log, e.g. "Windows 11 25H2 (build 26200.9711)".</summary>
     public static class WindowsVersion
     {
         private const int WINDOWS_11_BUILD = 22000;
@@ -100,3 +92,4 @@ namespace HdrBrightControl
         }
     }
 }
+

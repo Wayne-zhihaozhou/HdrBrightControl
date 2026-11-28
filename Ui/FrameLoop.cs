@@ -5,15 +5,6 @@ using System.Windows.Forms;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// Animation clock synced to the monitor: a background thread waits for each display frame (DwmFlush returns when
-    /// the compositor has presented a frame, i.e. at the monitor's refresh rate) and then runs one animation step on
-    /// the UI thread. A WinForms timer only ticks about 64 times per second, unsynchronised, which looks stuttery on
-    /// high-refresh monitors. Start/Stop are called on the UI thread only.
-    /// Classification (vs 'remove polling' guidance): EVENT-DRIVEN [true event-driven, not polling]. DwmFlush blocks until the
-    /// compositor presents a frame, so each step is driven by the vsync frame event at display refresh rate — not a fixed-timer poll.
-    /// The single Thread.Sleep(4) runs only when DwmFlush returns non-zero (composition off/error): a controlled fallback [⚠️ mark], not hard polling. Keep as-is; do not rewrite.
-    /// </summary>
     internal sealed class FrameLoop : IDisposable
     {
         private const int CompositionOffDelayMs = 4;
@@ -83,3 +74,4 @@ namespace HdrBrightControl
         public void Dispose() => _running = false;
     }
 }
+

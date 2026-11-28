@@ -5,7 +5,6 @@ using System.IO;
 
 namespace HdrBrightControl
 {
-    /// <summary>How a running process was recognised as a program of one of the two lists.</summary>
     public enum ProgramMatchKind
     {
         None,
@@ -14,7 +13,6 @@ namespace HdrBrightControl
         Product
     }
 
-    /// <summary>One program of the HDR or SDR list: the name the config uses, plus its exe when one is known.</summary>
     public sealed class ListedProgram
     {
         public string Entry { get; init; } = string.Empty;
@@ -24,7 +22,6 @@ namespace HdrBrightControl
         public string? ExePath { get; init; }
     }
 
-    /// <summary>Result of identifying a running process: the list entry it belongs to, and how it was recognised.</summary>
     public readonly struct ProgramMatch
     {
         public static readonly ProgramMatch None = default;
@@ -40,12 +37,6 @@ namespace HdrBrightControl
         public ProgramMatchKind Kind { get; }
     }
 
-    /// <summary>
-    /// Maps a running process to the list entry it belongs to. The process name is compared first; a program that
-    /// starts a sibling exe instead of the one that was added (PotPlayer64.exe vs PotPlayerMini64.exe, a game's
-    /// shipping exe) is recognised by the exe itself: the same file, or another exe of the same folder with the same
-    /// product name. Exes in the Windows folder are never matched by product name, so system tools cannot collide.
-    /// </summary>
     public sealed class ProgramMatcher
     {
         private static readonly StringComparer Cmp = StringComparer.OrdinalIgnoreCase;
@@ -67,15 +58,10 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>True when name-only matching cannot decide — exe or product-folder tracking exists, so a process
-        /// may still belong to an entry without a name match. Lets the event filter skip expensive per-process work
-        /// for pure-name lists; mirrors the MatchProcess short-circuit below.</summary>
         public bool MayMatchBeyondName => _byExe.Count > 0 || _productFolders.Count > 0;
-        /// <summary>The entry with exactly this name, or null.</summary>
         public ListedProgram? Match(string? processName) =>
             !string.IsNullOrEmpty(processName) && _byName.TryGetValue(processName, out var program) ? program : null;
 
-        /// <summary>The entry this running process belongs to, or a miss.</summary>
         public ProgramMatch MatchProcess(string processName, int processId)
         {
             var byName = Match(processName);
@@ -86,7 +72,6 @@ namespace HdrBrightControl
             if (exePath == null) return ProgramMatch.None;
             if (_byExe.TryGetValue(exePath, out var byPath)) return new ProgramMatch(byPath, ProgramMatchKind.ExePath);
 
-            // Only exes that share a folder with a listed program are worth their version info
             string? folder = Folder(exePath);
             if (folder == null || !_productFolders.Contains(folder)) return ProgramMatch.None;
 
@@ -121,10 +106,6 @@ namespace HdrBrightControl
             string.Concat(folder, ProductKeySeparator, product);
     }
 
-    /// <summary>
-    /// Exe path per process name and product name per exe path, each read once: both are stable while the app runs,
-    /// and the exe path is queried with the same limited access Task Manager uses (no memory access to games).
-    /// </summary>
     public static class ProgramIdentity
     {
         private static readonly object CacheLock = new();
@@ -159,7 +140,6 @@ namespace HdrBrightControl
             catch { return null; }
         }
 
-        /// <summary>Product name from the exe's version info; null when the file has none or cannot be read.</summary>
         public static string? ProductName(string exePath)
         {
             lock (CacheLock)
@@ -171,7 +151,6 @@ namespace HdrBrightControl
             return product;
         }
 
-        /// <summary>A listed program is never recognised by product name inside the Windows folder.</summary>
         public static bool IsSystemFolder(string folder) =>
             WindowsFolder.Length > 0 && folder.StartsWith(WindowsFolder, StringComparison.OrdinalIgnoreCase);
 
@@ -191,3 +170,4 @@ namespace HdrBrightControl
         }
     }
 }
+

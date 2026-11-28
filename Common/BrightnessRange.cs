@@ -1,6 +1,5 @@
 namespace HdrBrightControl
 {
-    /// <summary>Common brightness range constants used across the application.</summary>
     public enum BrightnessRange
     {
         Min = 0,
@@ -9,3 +8,4 @@ namespace HdrBrightControl
         Step = 10
     }
 }
+

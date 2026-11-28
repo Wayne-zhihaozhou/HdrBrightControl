@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -7,11 +7,6 @@ using System.Threading.Tasks;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// Owns the tray icon, the background engine and (only while it is open) the settings window.
-    /// There is no MainForm in the application context, so closing the window never ends the process; only "Exit" does.
-    /// All status/UI updates are driven by events from the engine and OS instead of a polling timer.
-    /// </summary>
     internal sealed class TrayAppContext : ApplicationContext
     {
         private const int DisposeHiddenWindowAfterMs = 5000;
@@ -24,7 +19,6 @@ namespace HdrBrightControl
         private ForegroundFiller _filler = null!;
         private readonly Control _dispatcher = new();
 
-        // One-shot dispose of the hidden window. Cancelled when the window reappears or Exit() runs.
         private CancellationTokenSource? _disposeTimer;
 
         private MainForm? _form;
@@ -49,7 +43,6 @@ namespace HdrBrightControl
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
-            // The engine pushes status changes to this handler instead of a polling timer.
             _engine.StatusChanged += OnEngineStatusChanged;
 
             _engine.Start();
@@ -90,7 +83,6 @@ namespace HdrBrightControl
 
         private void SetPaused(bool paused)
         {
-            // Pause/resume automation without touching the window; the engine event drives any UI refresh.
             _engine.Paused = paused;
             _engine.Log("PAUSE", paused ? "自动化已暂停 – 不再自动切换 HDR。" : "自动化已重新启用。");
             if (_form is { IsDisposed: false, Visible: true }) _form.RefreshView();
@@ -108,7 +100,6 @@ namespace HdrBrightControl
 
         private void OnEngineStatusChanged(object? sender, EventArgs e)
         {
-            // Engine runs on a background thread; marshal back to the UI thread before touching controls.
             _dispatcher.BeginInvoke(UpdateTrayStatus);
         }
 
@@ -117,7 +108,6 @@ namespace HdrBrightControl
             var status = _engine.Status;
             _tray.UpdateState(status.HdrOn, status.Paused);
 
-            // Keep the open settings window in sync without polling. The engine event drives this refresh.
             if (_form is { IsDisposed: false, Visible: true }) _form.RefreshView();
         }
 
@@ -131,7 +121,6 @@ namespace HdrBrightControl
 
         private async void OnFormHidden(object? sender, EventArgs e)
         {
-            // One-shot dispose: hide for DisposeHiddenWindowAfterMs, then exit if still hidden. A pending dispose is cancelled when the window reappears or Exit() runs.
             CancelPendingDispose();
 
             var token = new CancellationTokenSource();
@@ -144,13 +133,11 @@ namespace HdrBrightControl
             }
             catch (OperationCanceledException)
             {
-                // Re-show or Exit() cancelled the pending dispose -> window is still around.
                 proceed = false;
             }
 
             if (!proceed || _exiting) return;
 
-            // Only act if this dispose is still current (not superseded by a newer hide).
             if (!ReferenceEquals(_disposeTimer, token)) return;
 
             var form = _form;
@@ -163,7 +150,6 @@ namespace HdrBrightControl
 
         private void OnFormVisibleChanged(object? sender, EventArgs e)
         {
-            // Re-showing cancels the pending one-shot dispose so a visible window is not torn down mid-use.
             if (_form is { Visible: true }) CancelPendingDispose();
         }
 
@@ -180,7 +166,6 @@ namespace HdrBrightControl
             if (_exiting) return;
             _exiting = true;
 
-            // Cancel a pending one-shot dispose so choosing Exit (or re-hiding) cannot resurrect the process afterwards.
             CancelPendingDispose();
 
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
@@ -191,8 +176,8 @@ namespace HdrBrightControl
             if (form is { IsDisposed: false })
             {
                 form.AllowExit();
-                form.Close();       // raises FormClosed -> OnFormClosed nulls the field + unsubscribes
-                form.Dispose();     // local `form` stays valid after the event handler runs
+                form.Close();
+                form.Dispose();
             }
             _form = null;
 
@@ -252,3 +237,4 @@ namespace HdrBrightControl
         }
     }
 }
+

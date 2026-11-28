@@ -5,11 +5,6 @@ using System.Net.Sockets;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// Finds the local address that reaches the TV directly. A VPN client that takes over the default route would
-    /// otherwise carry the connection into the tunnel, which makes a TV in the same LAN look offline, so the socket is
-    /// bound to the physical LAN address that shares the TV's subnet.
-    /// </summary>
     internal static class TvNetworkRoute
     {
         private const int MaxPrefixLength = 32;
@@ -72,3 +67,4 @@ namespace HdrBrightControl
         }
     }
 }
+

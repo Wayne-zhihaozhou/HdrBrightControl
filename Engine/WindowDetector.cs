@@ -5,7 +5,6 @@ using System.Text;
 
 namespace HdrBrightControl
 {
-    /// <summary>Window, fullscreen and foreground-process detection.</summary>
     public static class WindowDetector
     {
         private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
@@ -57,10 +56,6 @@ namespace HdrBrightControl
         private static uint _cachedPid;
         private static string _cachedName = string.Empty;
 
-        /// <summary>
-        /// Process name, window title, fullscreen state and process id of the window in front
-        /// (empty strings and 0 when there is none).
-        /// </summary>
         public static (string ProcessName, string WindowTitle, bool IsFullscreen, int ProcessId) GetActiveWindowInfo()
         {
             IntPtr hWnd = GetForegroundWindow();
@@ -77,14 +72,8 @@ namespace HdrBrightControl
             return (processName, title.ToString(), isFullscreen, (int)pid);
         }
 
-        /// <summary>The desktop and the search window are never "fullscreen content".</summary>
         private static bool IsShellProcess(string processName) => ProcessNames.IsShell(processName);
 
-        /// <summary>
-        /// Process.GetProcessById opens a process handle and builds a Process object. The foreground process rarely
-        /// changes, so the name is only looked up again when the foreground window or its PID changes
-        /// (keying on the window as well avoids returning a stale name if Windows reuses a PID).
-        /// </summary>
         private static string GetProcessNameCached(IntPtr hWnd, uint pid)
         {
             if (pid == 0) return string.Empty;
@@ -110,10 +99,6 @@ namespace HdrBrightControl
             return name;
         }
 
-        /// <summary>
-        /// A store (UWP) app runs inside ApplicationFrameHost.exe: the foreground window belongs to the host and the
-        /// real application owns one of its child windows.
-        /// </summary>
         private static string ResolveStoreAppName(IntPtr hostWindow, string fallback)
         {
             string? found = null;
@@ -148,7 +133,6 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>True when the window covers its whole monitor (no windowed border).</summary>
         public static bool IsWindowFullscreen(IntPtr hWnd)
         {
             if (!GetWindowRect(hWnd, out RECT window)) return false;
@@ -165,3 +149,4 @@ namespace HdrBrightControl
         }
     }
 }
+

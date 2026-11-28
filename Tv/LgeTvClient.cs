@@ -13,11 +13,6 @@ using System.Threading.Tasks;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// LG webOS TV SSAP client (pure C#). Handshake: WebSocket (wss:3001 / ws:3000) → hello → getSystemInfo → register.
-    /// All inbound messages are dispatched by one receive loop per type + id, so a handshake waiter and a request waiter
-    /// can never receive each other's response.
-    /// </summary>
     public sealed class LgeTvClient : IDisposable
     {
         private const int SecurePort = 3001;
@@ -83,7 +78,6 @@ namespace HdrBrightControl
 
         public string Host => _host;
 
-        /// <summary>Pairing key the TV handed out; it has to be persisted or the TV asks again on every start.</summary>
         public string? ClientKey { get; set; }
 
         public TvDeviceInfo? TvInfo { get; private set; }
@@ -96,7 +90,6 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>Connects and runs the hello + getSystemInfo + register handshake.</summary>
         public async Task ConnectAsync(CancellationToken ct = default)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -138,7 +131,6 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>Sends an SSAP request and waits for the response with the same id.</summary>
         public async Task<JsonElement> RequestAsync(string uri, Dictionary<string, object>? payload = null,
                                                    int timeoutMs = RequestTimeoutMs, CancellationToken ct = default)
         {
@@ -237,11 +229,6 @@ namespace HdrBrightControl
             throw new InvalidOperationException($"无法连接电视 {_host}: {lastError?.Message ?? "未知错误"}");
         }
 
-        /// <summary>
-        /// The connection is made by this handler instead of the shared HTTP stack: it never uses the system proxy and
-        /// binds the outgoing socket to <paramref name="source"/>, which keeps the TV reachable while a VPN owns the
-        /// default route. The TV's certificate is self-signed, so validation is bypassed for this host only.
-        /// </summary>
         private static HttpMessageInvoker CreateInvoker(IPAddress? source)
         {
             var handler = new SocketsHttpHandler
@@ -365,11 +352,6 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>
-        /// Only a message that really finished the registration wakes the waiter: "registered", or a response carrying
-        /// a client-key. Other id=register responses are just an acknowledgement some firmwares send before the key, and
-        /// treating those as done would leave the client-key unread, so the TV would ask again on every start.
-        /// </summary>
         private void DispatchRegister(JsonElement message, string? type)
         {
             if (type == ErrorType)
@@ -399,7 +381,6 @@ namespace HdrBrightControl
             _log.WriteLine("[TV] 已收到注册确认，继续等待电视下发 client-key…");
         }
 
-        /// <summary>Some firmwares push hello right after connecting, before the client asks; it is buffered until then.</summary>
         private void BufferOrCompleteHello(JsonElement message)
         {
             TaskCompletionSource<JsonElement>? waiter;
@@ -542,15 +523,6 @@ namespace HdrBrightControl
             FailWaiters(error);
         }
 
-        private void FailAll(Exception error)
-        {
-            lock (_sync)
-            {
-                _socket = null;
-            }
-            FailWaiters(error);
-        }
-
         private async Task TeardownAsync(bool graceful)
         {
             ClientWebSocket? socket;
@@ -611,7 +583,6 @@ namespace HdrBrightControl
             await TeardownAsync(graceful: true).ConfigureAwait(false);
         }
 
-        /// <summary>Model name comes from getSystemInfo, the webOS version from hello; both may be missing.</summary>
         private static TvDeviceInfo? ReadTvInfo(JsonElement hello, JsonElement? systemInfo)
         {
             var helloPayload = ReadPayload(hello);
@@ -681,7 +652,6 @@ namespace HdrBrightControl
         }
     }
 
-    /// <summary>Model name and webOS version of the connected TV.</summary>
     public readonly struct TvDeviceInfo
     {
         public string? ModelName { get; }
@@ -694,3 +664,4 @@ namespace HdrBrightControl
         }
     }
 }
+

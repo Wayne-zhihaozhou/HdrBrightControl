@@ -7,17 +7,6 @@ namespace HdrBrightControl
 {
     public sealed partial class HdrEngine
     {
-        /// <summary>
-        /// One pass over all processes for the HDR game and the SDR program that are running. A program is found by
-        /// its process name or, for programs that start a sibling exe, by its exe; the remembered window in front is
-        /// dropped as soon as its process is gone.
-        /// </summary>
-        /// <remarks>
-        /// ⚠️ Event-triggered rescan (not strict polling): no timer drives it - this runs only when the foreground/WMI
-        /// signal fires. It does a full Process.GetProcesses() each call, so under heavy foreground churn its cost
-        /// approaches polling; that trade-off is accepted because re-scanning keeps correctness when an early event was
-        /// missed. Non-mandatory per the 去轮询/事件驱动 review - left as-is unless churn becomes noticeable.
-        /// </remarks>
         private void ScanRunningPrograms(Snapshot snapshot)
         {
             Process[] processes;
@@ -69,7 +58,6 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>Exe path of a process name: from the game library, a scan, "Add program" or an earlier run.</summary>
         private string? KnownExePath(string process)
         {
             lock (Sync)
@@ -91,3 +79,4 @@ namespace HdrBrightControl
 
     }
 }
+

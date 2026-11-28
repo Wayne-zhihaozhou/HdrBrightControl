@@ -4,12 +4,6 @@ using System.Threading;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// HDR control through the Windows display configuration API.
-    /// Windows 11 24H2 separated real HDR from Auto Color Management (ACM): the newer request is preferred and the
-    /// classic "advanced colour" request is only used when Windows does not know it. With the classic call an SDR
-    /// monitor that only supports ACM looks HDR-capable and switching it would toggle ACM instead of HDR.
-    /// </summary>
     public static class HdrController
     {
         private const int QDC_ONLY_ACTIVE_PATHS = 0x00000002;
@@ -23,7 +17,6 @@ namespace HdrBrightControl
         private const uint HDR_USER_ENABLED = 0x20;
         private const int ACTIVE_COLOR_MODE_HDR = 2;
 
-        /// <summary>Windows 11 24H2 is build 26100; the HDR requests exist from there on.</summary>
         private const int WINDOWS_24H2_BUILD = 26100;
 
         private static readonly bool IsWindows24H2OrNewer = Environment.OSVersion.Version.Build >= WINDOWS_24H2_BUILD;
@@ -151,10 +144,8 @@ namespace HdrBrightControl
         [DllImport("user32.dll")]
         private static extern int DisplayConfigSetDeviceInfo(ref DISPLAYCONFIG_SET_HDR_STATE setPacket);
 
-        /// <summary>Which Windows HDR API is used (for the log).</summary>
         public static HdrApiKind ApiKind => (HdrApiKind)Volatile.Read(ref _hdrApiKind);
 
-        /// <summary>Reads the HDR state of the display. Returns false when the configuration cannot be read.</summary>
         public static bool TryQueryHdrState(out bool supported, out bool enabled)
         {
             supported = false;
@@ -172,7 +163,6 @@ namespace HdrBrightControl
             return true;
         }
 
-        /// <summary>Switches HDR on the HDR-capable display.</summary>
         public static HdrSwitchResult SetHdrState(bool enable)
         {
             int rc = QueryActivePaths(out var paths, out _);
@@ -193,7 +183,6 @@ namespace HdrBrightControl
             return HdrSwitchResult.Failure("未找到支持 HDR 的显示器");
         }
 
-        /// <summary>HDR support / state of one display, preferring the 24H2 API.</summary>
         private static bool TryGetHdrState(LUID adapterId, uint targetId, out bool supported, out bool enabled, out bool usedNewApi)
         {
             supported = false;
@@ -236,7 +225,6 @@ namespace HdrBrightControl
             return true;
         }
 
-        /// <summary>Switches HDR on one display with the same API that reported its state.</summary>
         private static int SetHdrOnDisplay(LUID adapterId, uint targetId, bool enable, bool useNewApi)
         {
             if (useNewApi)
@@ -259,7 +247,6 @@ namespace HdrBrightControl
             return DisplayConfigSetDeviceInfo(ref classic);
         }
 
-        /// <summary>Queries the active display paths.</summary>
         private static int QueryActivePaths(out DISPLAYCONFIG_PATH_INFO[] paths, out DISPLAYCONFIG_MODE_INFO[] modes)
         {
             int rc = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint pathCount, out uint modeCount);
@@ -276,3 +263,4 @@ namespace HdrBrightControl
         }
     }
 }
+

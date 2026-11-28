@@ -10,7 +10,6 @@ using System.Windows.Forms;
 
 namespace HdrBrightControl
 {
-    /// <summary>Dark, Windows 11 style colours, fonts and helpers shared by all windows and custom controls.</summary>
     public static class Theme
     {
         public static readonly Color Back = Color.FromArgb(28, 28, 30);
@@ -65,9 +64,6 @@ namespace HdrBrightControl
             return "Segoe UI";
         }
 
-        /// <summary>
-        /// "Segoe UI Semibold" / "... Variable ... Semibold" are their own families; plain Segoe UI needs Bold instead.
-        /// </summary>
         private static Font SemiboldFont(string family, float size)
         {
             bool isSemiboldFamily = family.EndsWith("Semibold", StringComparison.OrdinalIgnoreCase);
@@ -167,7 +163,6 @@ namespace HdrBrightControl
         private const int DwmCaptionColor = 35;
         private const int DwmWindowCornerRound = 2;
 
-        /// <summary>Dark title bar; on Windows 11 also rounded corners and a title bar in the window colour.</summary>
         public static void StyleWindow(IntPtr hwnd)
         {
             try
@@ -205,11 +200,6 @@ namespace HdrBrightControl
 
     public enum IconStyle { Vivid, Gray, Amber }
 
-    /// <summary>
-    /// App and tray icons drawn at runtime: a rounded square with a high-dynamic-range gradient and a half-filled
-    /// "sun" (left half outlined = dark, right half solid = bright). Vivid = HDR on / app icon, Gray = SDR,
-    /// Amber = paused. The same design is in app.ico (the .exe icon).
-    /// </summary>
     public static class AppIcons
     {
         private const float CornerFactor = 0.26f;
@@ -296,7 +286,6 @@ namespace HdrBrightControl
         }
     }
 
-    /// <summary>Dark renderer for the tray icon's right-click menu.</summary>
     public sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
     {
         public DarkMenuRenderer() : base(new DarkMenuColors())
@@ -347,3 +336,4 @@ namespace HdrBrightControl
         public override Color CheckPressedBackground => Theme.ButtonPressed;
     }
 }
+

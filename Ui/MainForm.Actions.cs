@@ -53,8 +53,6 @@ namespace HdrBrightControl
         {
             _engine.SetGameBrightness(item.Processes, item.Brightness, item.Name);
 
-            // Only the program the engine assigns the brightness to right now changes the TV; the others keep their
-            // value for later, and the engine applies it as soon as they take the screen back.
             if (item.Tracked && IsBrightnessControlEnabled() && OwnsScreen(item)) ApplyGameBrightness(item.Brightness);
 
             BeginInvoke(new Action(() => (kind == ProgramListKind.Sdr ? _gamesSdr : _gamesHdr).Invalidate()));
@@ -134,7 +132,6 @@ namespace HdrBrightControl
 
             if (!IsBrightnessControlEnabled()) return;
 
-            // The TV is showing the desktop brightness right now: change it at once
             if (_engine.Status.BrightnessOwner == null) ApplyGameBrightness(value);
         }
 
@@ -232,7 +229,6 @@ namespace HdrBrightControl
             RebuildGames(kind);
         }
 
-        /// <summary>Launches the program of a row that was double-clicked on the HDR or SDR page.</summary>
         private void OnGameItemActivated(GameItem item)
         {
             string? exePath = item.ExePath;
@@ -267,8 +263,7 @@ namespace HdrBrightControl
                     WorkingDirectory = Path.GetDirectoryName(exePath) ?? string.Empty
                 };
                 Process.Start(startInfo)?.Dispose();
-                
-                // Record the launch time for sorting (most recent first)
+
                 _engine.Update(config =>
                 {
                     var lastLaunched = config.LastLaunchedAt ?? new Dictionary<string, long>();
@@ -276,10 +271,9 @@ namespace HdrBrightControl
                         lastLaunched[proc] = DateTime.UtcNow.Ticks;
                     return config with { LastLaunchedAt = lastLaunched };
                 });
-                
+
                 _engine.Log("LAUNCH", $"已启动 '{item.Name}'：{exePath}");
-                
-                // Refresh the list so the newly launched item moves to the top
+
                 RebuildAllGames();
             }
             catch (Exception ex)
@@ -317,3 +311,4 @@ namespace HdrBrightControl
         }
     }
 }
+

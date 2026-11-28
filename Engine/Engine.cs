@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -13,7 +13,6 @@ namespace HdrBrightControl
         public string? BrightnessOwner { get; init; }
     }
 
-    /// <summary>One row of the games list: a library game (several processes possible) or a single program.</summary>
     public sealed class GameRow
     {
         public string Key { get; init; } = string.Empty;
@@ -22,19 +21,13 @@ namespace HdrBrightControl
         public List<string> Processes { get; init; } = new();
         public string? ExePath { get; init; }
 
-        /// <summary>The application is on the list this row belongs to (HDR or SDR).</summary>
         public bool Tracked { get; init; }
 
         public int Brightness { get; init; } = 50;
     }
 
-    /// <summary>
-    /// The HDR / SDR decision loop. Runs on its own background thread and owns every display switch.
-    /// The UI only changes the configuration, which it always does under <see cref="Sync"/>.
-    /// </summary>
     public sealed partial class HdrEngine : IAppLog
     {
-        /// <summary>User-appdata location for the settings file.</summary>
         public static readonly string ConfigPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HdrBrightControl", "config.json");
 
@@ -53,9 +46,8 @@ namespace HdrBrightControl
         private const int BrightnessRetryDelayMs = 2000;
         private const int BrightnessMaxAttempts = 5;
         private const long NeverHappenedMs = long.MinValue / 2;
-        private const int FallbackWaitMs = 5000;       // idle safety net only; foreground changes wake immediately via events
+        private const int FallbackWaitMs = 5000;
 
-        /// <summary>Process name of this app, lower case: its own window is not content that decides anything.</summary>
         public static readonly string SelfProcessName = ResolveSelfProcessName();
 
         private static string ResolveSelfProcessName()
@@ -75,8 +67,6 @@ namespace HdrBrightControl
 
         public EngineStatus Status { get; private set; } = new();
 
-        /// <summary>Fired whenever the computed HDR / pause status changes so the UI can react without polling.
-        /// Raised on the engine's own thread; subscribers marshal back to the UI thread before touching controls.</summary>
         public event EventHandler? StatusChanged;
 
         private Thread? _thread;
@@ -104,7 +94,6 @@ namespace HdrBrightControl
                 Brightness = BuildBrightness(c);
             }
 
-            /// <summary>The programs of both lists; a process on both lists follows the HDR rule.</summary>
             private static List<ListedProgram> BuildListedPrograms(AppConfig c)
             {
                 var paths = c.ProgramPaths ?? new Dictionary<string, string>(Cmp);
@@ -129,7 +118,6 @@ namespace HdrBrightControl
                 ExePath = paths.TryGetValue(process, out var path) ? path : null
             };
 
-            /// <summary>TV brightness per list entry: per-program config value.</summary>
             private static Dictionary<string, int> BuildBrightness(AppConfig c)
             {
                 var brightness = new Dictionary<string, int>(Cmp);
@@ -141,12 +129,10 @@ namespace HdrBrightControl
                 return brightness;
             }
 
-            /// <summary>Brightness of one list entry, or the desktop value.</summary>
             public int BrightnessFor(ListedProgram? program) =>
                 program != null && Brightness.TryGetValue(program.Entry, out int value) ? value : DesktopBrightness;
         }
 
-        /// <summary>The games list switch of one process: on unless the config disables it.</summary>
         private static bool IsHdrEnabledFor(Dictionary<string, bool>? modes, string process) =>
             modes == null || !modes.TryGetValue(process, out bool enabled) || enabled;
 
@@ -155,7 +141,6 @@ namespace HdrBrightControl
 
         private bool _hdrAny;
 
-        // Track the last pushed status so StatusChanged only fires on a real change (host pushes instead of polls).
         private bool _lastHdrOn;
         private bool _lastPaused;
         private bool _statusEmitted;
@@ -189,8 +174,6 @@ namespace HdrBrightControl
 
         private DecisionState _decision = new();
 
-        private static long Now => Environment.TickCount64;
-
         private readonly IHdrSwitch _hdrSwitch;
         private readonly IClock _clock;
         private readonly IConfigStore _configStore;
@@ -210,14 +193,10 @@ namespace HdrBrightControl
             if (_thread is not null) return;
             _stop = false;
             _nextProcessScanMs = 0;
-            // Foreground / window changes wake this thread immediately through NotifyForegroundChanged() and
-            // InvalidateHdrState(); there is no polling timer now. The loop blocks on _wake until an event fires or the
-            // next scheduled deadline is due (see NextWakeTimeoutMs). Process scan + deadline fallbacks stay correct.
             _thread = new Thread(Run) { Name = "HdrEngine", IsBackground = true };
             _thread.Start();
         }
 
-        /// <summary>Connects or disconnects the TV after the brightness control switch was changed.</summary>
         public void ApplyBrightnessControlSettings()
         {
             var brightness = Read(config => config.Brightness);
@@ -238,36 +217,6 @@ namespace HdrBrightControl
             _thread = null;
         }
 
-        /// <summary>
-        /// Exit: if this app switched HDR on, go back to SDR. HDR that was on before the app started or was switched by
-        /// something else is left alone, and so is HDR for a game that is still running.
-        /// </summary>
-        private void RestoreSdrOnExit()
-        {
-            try
-            {
-                if (!_hdrAny || !_hdr.OnByApp) return;
-
-                string? busy = _runningGame != null ? $"'{_runningGame}' 仍在运行"
-                    : _externalHoldProcess != null ? $"'{_externalHoldProcess}' 仍在运行"
-                    : null;
-                if (busy != null)
-                {
-                    Log("SDR", $"程序已关闭 – 因为 {busy}，HDR 保持开启。");
-                    return;
-                }
-
-                Log("SDR", "程序已关闭 – 切回 SDR，HDR 是本程序开启的。");
-                var result = _hdrSwitch.Set(false);
-                if (!result.Ok) Log("ERROR", result.Error);
-            }
-            catch (Exception ex)
-            {
-                Log("ERROR", $"退出时无法切回 SDR：{ex.Message}");
-            }
-        }
-
-        /// <summary>Forces the HDR state to be re-read on the next tick (display change, resume from sleep).</summary>
         public void InvalidateHdrState(bool resumed = false)
         {
             if (resumed) Interlocked.Exchange(ref _hdr.DisplayEventMs, _clock.NowMs);
@@ -275,7 +224,6 @@ namespace HdrBrightControl
             _wake.Set();
         }
 
-        /// <summary>Wake the engine immediately after a foreground / window change so it re-evaluates HDR and brightness.</summary>
         public void NotifyForegroundChanged() => _wake.Set();
 
         private void Run()
@@ -292,21 +240,11 @@ namespace HdrBrightControl
                     Log("ERROR", $"引擎错误：{ex.Message}");
                 }
 
-                // No polling timer drives this loop: foreground / window changes wake it immediately through
-                // NotifyForegroundChanged() and InvalidateHdrState(), otherwise it blocks until the next scheduled
-                // deadline is due (see NextWakeTimeoutMs). It wakes on an event or a genuine deadline - never on a poll.
                 long now = _clock.NowMs;
                 _wake.WaitOne(NextWakeTimeoutMs(now));
             }
         }
 
-        /// <summary>
-        /// How long the loop should block before its next evaluation. Returns the time until the earliest scheduled
-        /// deadline (process scan, external-hold check, SDR fallback, brightness write/verify) so the thread wakes
-        /// exactly when something is due - or immediately on an event. When nothing is scheduled it returns a bounded
-        /// safety-net wait instead of a fixed-interval poll. This replaces the old 1-second scan timer: the loop no
-        /// longer wakes on a schedule, only on events or genuine deadlines.
-        /// </summary>
         private int NextWakeTimeoutMs(long now)
         {
             long due = long.MaxValue;
@@ -333,7 +271,6 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>Call after every configuration change (while holding <see cref="Sync"/>).</summary>
         private void InvalidateSnapshot()
         {
             _snapshot = null;
@@ -367,7 +304,6 @@ namespace HdrBrightControl
             if (!Paused)
                 Decide(snapshot, now);
 
-            // Brightness follows its own switch, not the HDR control: pausing HDR must not freeze the TV brightness
             UpdateAppBrightness(snapshot);
 
             Status = new EngineStatus
@@ -376,8 +312,6 @@ namespace HdrBrightControl
                 Paused = Paused,
                 BrightnessOwner = _brightness.Owner
             };
-            // Push status changes to the UI instead of the host polling every 500ms. Only fire on a real change so
-            // the tray icon and (when visible) the settings window update exactly when HDR/pause flips.
             if (!_statusEmitted || Status.HdrOn != _lastHdrOn || Status.Paused != _lastPaused)
             {
                 _lastHdrOn = Status.HdrOn;
@@ -387,11 +321,6 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>
-        /// The program that owns HDR and the TV brightness right now. This app's own window does not count as content:
-        /// opening the settings must not hand the screen to the desktop brightness and back, so the last real
-        /// foreground program keeps deciding until another one takes over.
-        /// </summary>
         private void UpdateForegroundProgram(Snapshot snapshot, string processName, int processId)
         {
             if (!string.IsNullOrEmpty(processName) && !IsSelf(processName))
@@ -410,10 +339,6 @@ namespace HdrBrightControl
         private static bool IsSelf(string processName) =>
             processName.Equals(SelfProcessName, StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>
-        /// Logs once per program that a list entry was recognised by its exe, so a report shows why an app that runs a
-        /// sibling exe (PotPlayerMini64.exe for an entry called potplayer64) is treated as that entry.
-        /// </summary>
         private void LogIdentityMatch(string processName, ProgramMatch match)
         {
             string entry = match.Program?.Entry ?? string.Empty;
@@ -484,11 +409,6 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>
-        /// HDR changed although this app did not switch it: a game, Win+Alt+B, Windows Settings or another tool did it.
-        /// Logged with the window in front, so reports show which games switch HDR themselves. Right after an own
-        /// switch, Windows may still report the old state for a moment: that is not a change by someone else.
-        /// </summary>
         private void HandleExternalChange(bool any, long now)
         {
             string front = string.IsNullOrEmpty(_foregroundProcess) ? ProcessNames.Unknown : _foregroundProcess;
@@ -633,10 +553,6 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>
-        /// An application on the SDR list wants HDR off. The HDR list wins whenever one of its applications is active,
-        /// so this only steps in while nothing from the HDR list is. Returns true when the tick was handled here.
-        /// </summary>
         private bool TryForceSdr(bool hdrAppInFront, bool canAttempt)
         {
             if (hdrAppInFront || _runningGame != null) return false;
@@ -655,15 +571,6 @@ namespace HdrBrightControl
             return true;
         }
 
-        /// <summary>
-        /// Applies the brightness of the program that owns the screen right now. A running HDR game keeps its
-        /// brightness even when the user switches away; otherwise the program in front decides, and the desktop
-        /// brightness applies while a program that is on neither list is in front. Only a change is written to the TV,
-        /// so editing a value in the settings window reaches the TV at once instead of only after an app switch.
-        /// An HDR change makes the TV switch picture mode, and each mode carries its own brightness: the value is then
-        /// written again, once the TV had time for the switch, and a write the TV did not take is retried instead of
-        /// being remembered as done.
-        /// </summary>
         private void UpdateAppBrightness(Snapshot snapshot)
         {
             if (!snapshot.BrightnessEnabled)
@@ -692,7 +599,6 @@ namespace HdrBrightControl
                 _brightness.Owner = app;
                 _brightness.Value = brightness;
 
-                // Nothing listed is running at start: leave the TV as the user left it
                 if (firstCheck && app == null) return;
 
                 ScheduleBrightnessWrite(now);
@@ -727,17 +633,12 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>
-        /// A write made close to an HDR change needs one more read afterwards: the TV may switch picture mode after
-        /// the write and restore the brightness it has stored for that mode.
-        /// </summary>
         private void ScheduleBrightnessVerify(long now)
         {
             if (now - _hdrChangedMs >= BrightnessVerifyAfterHdrMs) return;
             _brightness.VerifyAtMs = Math.Max(_brightness.VerifyAtMs, _hdrChangedMs + BrightnessVerifyAfterHdrMs);
         }
 
-        /// <summary>A write is needed: the retries start over, and an HDR switch may still reset the value.</summary>
         private void ScheduleBrightnessWrite(long now)
         {
             _brightness.Pending = true;
@@ -777,10 +678,6 @@ namespace HdrBrightControl
                          $"（{_brightness.Attempts}/{BrightnessMaxAttempts}）。");
         }
 
-        /// <summary>
-        /// The TV switched picture mode after the write and may have restored its own brightness in the new mode.
-        /// Reading once more after the switch rewrites the wanted value instead of leaving the wrong one on screen.
-        /// </summary>
         private async Task VerifyBrightnessAsync(int brightness, string? app)
         {
             TvResult result = await RunTvCommandAsync(() => TvCli.ReadCurrentBrightnessAsync()).ConfigureAwait(false);
@@ -792,7 +689,6 @@ namespace HdrBrightControl
             ScheduleBrightnessWrite(_clock.NowMs);
         }
 
-        /// <summary>A TV command never throws at the caller: a failure is reported as a result.</summary>
         private static async Task<TvResult> RunTvCommandAsync(Func<Task<TvResult>> command)
         {
             try
@@ -805,29 +701,17 @@ namespace HdrBrightControl
             }
         }
 
-        /// <summary>The value was not replaced by another program or slider while the TV command was running.</summary>
         private bool IsSameTarget(int brightness, string? app) =>
             brightness == _brightness.Value &&
             string.Equals(app, _brightness.Owner, StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>
-        /// The program whose brightness belongs on screen: the running HDR game (it keeps its brightness even when the
-        /// user switches away), otherwise the listed program in front, otherwise null for the desktop brightness. A
-        /// program from either list that keeps running in the background does not hold the brightness – switching to
-        /// it is what applies it.
-        /// </summary>
         private ListedProgram? ResolveBrightnessOwner(Snapshot snapshot)
         {
             if (_runningGame == null) return _contentProgram;
 
-            // A game the launcher follow just started is only in the config, not yet in this snapshot
             return snapshot.Programs.Match(_runningGame) ?? new ListedProgram { Entry = _runningGame, IsHdr = true };
         }
 
-        /// <summary>
-        /// HDR was changed by something else (you, a game, another program): the app keeps its hands off until what
-        /// wants HDR changes – a new game or video starts, or the current one ends. Returns true while handed off.
-        /// </summary>
         private bool HandedOff(string demand)
         {
             _hdr.LastDemand = demand;
@@ -838,7 +722,6 @@ namespace HdrBrightControl
             return false;
         }
 
-        /// <summary>"game:witcher3" -> "'witcher3'" – for the log.</summary>
         private static string DescribeDemand(string demand)
         {
             int colon = demand.IndexOf(':');
@@ -854,9 +737,6 @@ namespace HdrBrightControl
             };
         }
 
-        /// <summary>
-        /// The reason this app switched HDR on has ended: back to SDR.
-        /// </summary>
         private void UndoOwnHdr(string reason) => TurnHdrOff(reason);
 
         private void TurnHdrOn(string reason)
@@ -973,3 +853,4 @@ namespace HdrBrightControl
         #endregion
     }
 }
+

@@ -28,10 +28,6 @@ namespace HdrBrightControl
         public int Brightness { get; set; }
     }
 
-    /// <summary>
-    /// Games list drawn entirely by this control (no native list box): pixel-precise, animated scrolling for mouse
-    /// wheels and touchpads, a slim overlay scrollbar, no flicker (double-buffered), and only visible rows are drawn.
-    /// </summary>
     public sealed class GameList : Control
     {
         private const int RowTextPadding = 22;
@@ -69,7 +65,6 @@ namespace HdrBrightControl
 
         public event EventHandler<GameItem>? BrightnessToggled;
 
-        /// <summary>Raised when the left mouse button is double-clicked on a row (the brightness steppers excluded).</summary>
         public event EventHandler<GameItem>? ItemActivated;
 
         private sealed class RowCache
@@ -98,7 +93,6 @@ namespace HdrBrightControl
 
         public GameItem? SelectedItem => _selected >= 0 && _selected < _items.Count ? _items[_selected] : null;
 
-        /// <summary>Replaces the rows, keeping the scroll position and (by key) the selection.</summary>
         public void SetItems(IList<GameItem> items, string? selectedKey)
         {
             ClearRowCache();
@@ -465,7 +459,6 @@ namespace HdrBrightControl
             graphics.FillPath(thumbBrush, thumbPath);
         }
 
-        /// <summary>Everything that changes a row's look; the cached bitmap is re-drawn when this changes.</summary>
         private RowVisualState RowState(int index)
         {
             var item = _items[index];
@@ -502,7 +495,6 @@ namespace HdrBrightControl
             return cache;
         }
 
-        /// <summary>Keeps bitmaps only for rows near the visible area (memory stays small for long lists).</summary>
         private void TrimRowCache(int first, int last)
         {
             if (_rowCache.Count <= (last - first + 1) + MaxCachedRows) return;
@@ -585,10 +577,6 @@ namespace HdrBrightControl
             StepperButtons.Draw(graphics, this, plusRect, "+", _plusDown, _plusHover);
         }
 
-        /// <summary>
-        /// Program icon from the exe. Loaded in the background the first time a row is shown (a sleeping disk must not
-        /// freeze the window); the row shows the letter icon until then and repaints when the icon is ready.
-        /// </summary>
         private Bitmap? GetIcon(string? path)
         {
             if (string.IsNullOrEmpty(path)) return null;
@@ -638,7 +626,6 @@ namespace HdrBrightControl
             Color.FromArgb(60, 150, 210), Color.FromArgb(70, 170, 120), Color.FromArgb(150, 110, 200)
         };
 
-        /// <summary>Fallback when there is no exe icon: rounded square with the first letter of the name.</summary>
         private static void DrawLetterIcon(Graphics graphics, RectangleF rect, string name)
         {
             int hash = 0;
@@ -667,3 +654,4 @@ namespace HdrBrightControl
         }
     }
 }
+

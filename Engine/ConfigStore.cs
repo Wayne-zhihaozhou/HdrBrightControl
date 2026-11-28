@@ -8,24 +8,6 @@ namespace HdrBrightControl
 {
     public sealed partial class HdrEngine
     {
-        private AppConfig LoadOrCreateConfig()
-        {
-            if (!File.Exists(ConfigPath))
-                return Normalize(new AppConfig());
-
-            try
-            {
-                string json = File.ReadAllText(ConfigPath);
-                return Normalize(JsonSerializer.Deserialize<AppConfig>(json) ?? new AppConfig());
-            }
-            catch (Exception ex)
-            {
-                try { File.Copy(ConfigPath, ConfigPath + ".bak", true); } catch { }
-                Log("ERROR", $"config.json 无法读取（{ex.Message}）– 备份已保存为 config.json.bak，使用默认值。");
-                return Normalize(new AppConfig());
-            }
-        }
-
         private static AppConfig Normalize(AppConfig config)
         {
             var hdrGames = config.HdrGamesAndApps ?? new List<string>();
@@ -112,3 +94,4 @@ namespace HdrBrightControl
         }
     }
 }
+

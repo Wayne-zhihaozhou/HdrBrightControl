@@ -287,7 +287,6 @@ namespace HdrBrightControl
             AutoSize = false
         };
 
-        /// <summary>Card with a title, a description on the left and a control on the right.</summary>
         private static RoundedPanel SettingRow(string title, string description, Control control)
         {
             const int width = CardWidth - 8;
@@ -353,3 +352,4 @@ namespace HdrBrightControl
         }
     }
 }
+

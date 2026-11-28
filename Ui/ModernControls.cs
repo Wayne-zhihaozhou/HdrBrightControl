@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 
 namespace HdrBrightControl
 {
-    /// <summary>Panel with rounded corners. BackColor is the card colour; the corners show the parent colour.</summary>
     public class RoundedPanel : Panel
     {
         private int _radius = 10;
@@ -22,7 +21,6 @@ namespace HdrBrightControl
             BackColor = Theme.Surface;
         }
 
-        /// <summary>Corner radius in 96-DPI pixels (scaled to the display DPI when drawing).</summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public int Radius
         {
@@ -56,7 +54,6 @@ namespace HdrBrightControl
         }
     }
 
-    /// <summary>Windows 11 style on/off switch with a short animation.</summary>
     public sealed class ToggleSwitch : Control
     {
         private const float AnimationStep = 0.35f;
@@ -66,9 +63,6 @@ namespace HdrBrightControl
         private float _onPosition;
         private bool _hover;
 
-        // Animation uses a non-blocking async frame loop (Slide/Frame), not a Timer poll source.
-        // CompositionTarget.Rendering was removed in .NET 10, so we capture the UI thread's
-        // SynchronizationContext and post each frame back to it (Task.Delay yields to the pump).
         private readonly SynchronizationContext? _uiCtx = SynchronizationContext.Current;
         private CancellationTokenSource? _animCts;
 
@@ -94,8 +88,6 @@ namespace HdrBrightControl
                 _checked = value;
                 if (IsHandleCreated && Visible)
                 {
-                    // Non-blocking animation: cancel any in-flight slide, then start a fresh one.
-                    // Rapid toggles replace the previous loop instead of stacking timers/handlers.
                     _animCts?.Cancel();
                     StartAnim();
                 }
@@ -112,7 +104,7 @@ namespace HdrBrightControl
         {
             var cts = new CancellationTokenSource();
             _animCts = cts;
-            _ = Slide(cts);   // fire-and-forget, non-blocking (yields to the message pump)
+            _ = Slide(cts);
         }
 
         private async Task Slide(CancellationTokenSource cts)
@@ -122,7 +114,7 @@ namespace HdrBrightControl
             {
                 while (!cts.IsCancellationRequested)
                 {
-                    await Task.Delay(15, cts.Token);   // one-shot delay: yields to the pump (no blocking poll)
+                    await Task.Delay(15, cts.Token);
                     if (cts.IsCancellationRequested) break;
                     var ctx = _uiCtx;
                     if (ctx != null) ctx.Post(Frame, null); else Frame(null);
@@ -181,7 +173,6 @@ namespace HdrBrightControl
             graphics.DrawPath(pen, path);
         }
 
-        /// <summary>Shared drawing so other lists can draw identical switches inside their rows.</summary>
         public static void DrawSwitch(Graphics graphics, RectangleF track, float position, bool hover, bool enabled)
         {
             float radius = track.Height / 2f;
@@ -222,7 +213,6 @@ namespace HdrBrightControl
         }
     }
 
-    /// <summary>Rounded button with an optional icon glyph. Primary = filled with the accent colour.</summary>
     public sealed class ModernButton : Control
     {
         private const int DefaultWidth = 120;
@@ -260,10 +250,6 @@ namespace HdrBrightControl
             set { _glyph = value; UpdateAutoSize(); Invalidate(); }
         }
 
-        /// <summary>
-        /// The longest text this button can show. AutoSize keeps the button wide enough for it, so the width does not
-        /// change when the text does.
-        /// </summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string? SizingText
         {
@@ -324,7 +310,6 @@ namespace HdrBrightControl
             base.OnKeyDown(e);
         }
 
-        /// <summary>First opaque background colour up the parent chain (BackColor may be transparent).</summary>
         private Color EffectiveBack()
         {
             Control? control = this;
@@ -392,7 +377,6 @@ namespace HdrBrightControl
         }
     }
 
-    /// <summary>Segmented tab bar ("pill" style).</summary>
     public sealed class SegmentedTabs : Control
     {
         private const float OuterPaddingFactor = 0.1f;
@@ -430,7 +414,6 @@ namespace HdrBrightControl
             TextRenderer.MeasureText(text, Theme.Semibold, Size.Empty, TextFormatFlags.NoPadding).Width +
             (int)(Height * SegmentPaddingFactor);
 
-        /// <summary>The control sizes its width to the tabs (it follows height changes, e.g. from DPI scaling).</summary>
         private void UpdateWidth()
         {
             if (_sizing || _items.Count == 0) return;
@@ -541,7 +524,6 @@ namespace HdrBrightControl
         }
     }
 
-    /// <summary>Draws one "−"/"+" button of a stepper, shared by the settings row and the games list.</summary>
     internal static class StepperButtons
     {
         private const float CornerFactor = 0.5f;
@@ -572,10 +554,6 @@ namespace HdrBrightControl
         }
     }
 
-    /// <summary>
-    /// "−  value  +" number control drawn as one control without children, so DPI scaling can never position its parts
-    /// twice. Keyboard: Left/Down = one step down, Right/Up = one step up.
-    /// </summary>
     public sealed class NumberStepper : Control
     {
         private const int DefaultWidth = 130;
@@ -597,7 +575,7 @@ namespace HdrBrightControl
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            SetStyle(ControlStyles.StandardDoubleClick, false);   // fast repeated clicks all count
+            SetStyle(ControlStyles.StandardDoubleClick, false);
             Font = Theme.Body;
             TabStop = true;
             Size = new Size(DefaultWidth, DefaultHeight);
@@ -722,3 +700,4 @@ namespace HdrBrightControl
         }
     }
 }
+

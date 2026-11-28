@@ -5,10 +5,6 @@ using System.Text.Json;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// Persisted client-key per TV IP: after the first pairing, reconnecting with the saved key no longer asks for
-    /// confirmation on the TV. The file lives next to config.json, so it travels with the settings.
-    /// </summary>
     public static class TvClientKeyStore
     {
         private const string FileName = "client-key.json";
@@ -74,3 +70,4 @@ namespace HdrBrightControl
         }
     }
 }
+

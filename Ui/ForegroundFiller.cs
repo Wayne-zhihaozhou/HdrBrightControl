@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Drawing;
@@ -8,13 +8,6 @@ using System.Windows.Forms;
 
 namespace HdrBrightControl
 {
-    /// <summary>
-    /// Keeps the current foreground window in a windowed, screen-filling state: the window's client area is aligned to
-    /// the top-left of its monitor and sized to the monitor's physical resolution. It is not exclusive fullscreen, so
-    /// the taskbar remains visible. Foreground changes are observed through SetWinEventHook, as are external resizes, so
-    /// everything here is event-driven - there is no polling timer. This app's own windows are skipped, so the settings
-    /// UI stays normal-sized.
-    /// </summary>
     internal sealed class ForegroundFiller : IDisposable
     {
         private const int ForegroundDebounceMs = 150;
@@ -128,20 +121,13 @@ namespace HdrBrightControl
         private readonly int _ownProcessId = Environment.ProcessId;
         private readonly Action<string>? _log;
 
-        /// <summary>Hidden control used as a stable UI-thread marshal target for win-event callbacks.</summary>
         private readonly Control _host = new();
         private readonly WinEventDelegate _winEventCallback;
 
-        /// <summary>Called on the UI thread whenever the foreground window changes, so the caller can wake its engine without polling.</summary>
         private readonly Action? _onForegroundChanged;
 
-        // Event-driven debounce (not polling). ObserveForeground()/OnWinEvent() restart this on every rapid change so it
-        // fires ApplyToForeground() exactly once, ~150ms after the final window settles - a one-shot delay per change.
         private CancellationTokenSource? _applyCts;
 
-        // Event-driven resize safety net (not polling). Besides the foreground-switch hook, SetWinEventHook listens for
-        // external location/size changes of the foreground window and re-applies geometry on demand: ApplyToForeground()
-        // early-returns when the client already fills the monitor or during our own animated move, so it stays cheap.
         private IntPtr _resizeHook;
 
         private IntPtr _hook;
@@ -163,7 +149,6 @@ namespace HdrBrightControl
             _ = _host.Handle;
         }
 
-        /// <summary>Starts or stops managing the foreground window.</summary>
         public void Enable(bool enabled)
         {
             if (_disposed) return;
@@ -181,7 +166,6 @@ namespace HdrBrightControl
                     EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventCallback,
                     0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
 
-                // Also listen for external resizes/moves of the foreground window, not just foreground switches.
                 _resizeHook = SetWinEventHook(
                     EVENT_OBJECT_SIZECHANGED, EVENT_OBJECT_LOCATIONCHANGED, IntPtr.Zero, _winEventCallback,
                     0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
@@ -229,27 +213,22 @@ namespace HdrBrightControl
         {
             if (!_enabled) return;
 
-            // Out-of-context win-event callbacks arrive on the thread that installed the hook (the UI thread). The
-            // BeginInvoke branch only guards against a callback arriving while Enable is called from another thread.
             if (eventType == EVENT_SYSTEM_FOREGROUND)
             {
                 if (_host.IsHandleCreated && _host.InvokeRequired)
                     _host.BeginInvoke(new Action(ObserveForeground));
                 else
                     ObserveForeground();
-                // Wake the engine immediately so it re-evaluates HDR/brightness on the new foreground instead of polling.
                 _onForegroundChanged?.Invoke();
                 return;
             }
 
-            // External location/size change of the foreground window: coalesce rapid events into one apply after settle.
             if (eventType == EVENT_OBJECT_SIZECHANGED || eventType == EVENT_OBJECT_LOCATIONCHANGED)
             {
                 ScheduleApplyDebounce();
             }
         }
 
-        /// <summary>Cancels any pending debounce and schedules a single ApplyToForeground ~150ms after the last event.</summary>
         private void ScheduleApplyDebounce()
         {
             _applyCts?.Cancel();
@@ -309,18 +288,12 @@ namespace HdrBrightControl
                 return;
             }
 
-            // Rapid foreground swaps: wait until the final window has been in front for the debounce interval.
             if (now - _foregroundChangedAt < ForegroundDebounceMs) return;
 
-            // Do not fight the user while they drag/resize a window. The watchdog checks again after the button is
-            // released; the window still belongs to this feature, so it is then brought back to the target size.
             if (MouseButtonDown()) return;
 
-            // Desktop / taskbar / Start-menu host windows are not application windows; resizing them is harmful.
             if (IsShellInfrastructureWindow(foreground)) return;
 
-            // A minimized window must be restored before it can have a usable client area. A maximized window is also
-            // restored: "windowed" means a normal window whose client area can be set to the monitor size.
             if (IsIconic(foreground) || IsZoomed(foreground))
                 ShowWindow(foreground, SW_RESTORE);
 
@@ -343,8 +316,6 @@ namespace HdrBrightControl
             var clientOrigin = new POINT();
             if (!ClientToScreen(foreground, ref clientOrigin)) return;
 
-            // Skip the operation when the client area already exactly fills the monitor. This is the common case after
-            // the first adjustment and keeps the watchdog cheap.
             if (clientOrigin.X == targetX && clientOrigin.Y == targetY &&
                 clientRect.Width == targetWidth && clientRect.Height == targetHeight)
             {
@@ -352,9 +323,6 @@ namespace HdrBrightControl
                 return;
             }
 
-            // The client area, not the outer frame, is what covers the screen. WindowRect includes the title bar and
-            // borders, so enlarge the outer window by exactly that non-client size and move it so ClientToScreen lands
-            // on the monitor origin. For borderless windows the non-client size is zero and this is simply (0,0,W,H).
             int nonClientWidth = Math.Max(0, windowRect.Width - clientRect.Width);
             int nonClientHeight = Math.Max(0, windowRect.Height - clientRect.Height);
             int outerX = targetX - (clientOrigin.X - windowRect.Left);
@@ -374,7 +342,6 @@ namespace HdrBrightControl
             }
 
             int error = Marshal.GetLastWin32Error();
-            // A game or an elevated window may refuse the request. Log it once per window instead of once per tick.
             if (_failedWindow != foreground || _failedError != error)
             {
                 _failedWindow = foreground;
@@ -407,3 +374,4 @@ namespace HdrBrightControl
         }
     }
 }
+
