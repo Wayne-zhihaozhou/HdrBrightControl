@@ -4,6 +4,8 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace HdrBrightControl
 {
@@ -57,14 +59,18 @@ namespace HdrBrightControl
     /// <summary>Windows 11 style on/off switch with a short animation.</summary>
     public sealed class ToggleSwitch : Control
     {
-        private const int AnimationIntervalMs = 15;
         private const float AnimationStep = 0.35f;
         private const float AnimationDoneThreshold = 0.02f;
 
         private bool _checked;
         private float _onPosition;
         private bool _hover;
-        private readonly System.Windows.Forms.Timer _animation = new() { Interval = AnimationIntervalMs };
+
+        // Animation uses a non-blocking async frame loop (Slide/Frame), not a Timer poll source.
+        // CompositionTarget.Rendering was removed in .NET 10, so we capture the UI thread's
+        // SynchronizationContext and post each frame back to it (Task.Delay yields to the pump).
+        private readonly SynchronizationContext? _uiCtx = SynchronizationContext.Current;
+        private CancellationTokenSource? _animCts;
 
         public event EventHandler? CheckedChanged;
 
@@ -76,8 +82,6 @@ namespace HdrBrightControl
             Size = new Size(44, 22);
             Cursor = Cursors.Hand;
             TabStop = true;
-
-            _animation.Tick += (_, _) => Animate();
         }
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -90,7 +94,10 @@ namespace HdrBrightControl
                 _checked = value;
                 if (IsHandleCreated && Visible)
                 {
-                    _animation.Start();
+                    // Non-blocking animation: cancel any in-flight slide, then start a fresh one.
+                    // Rapid toggles replace the previous loop instead of stacking timers/handlers.
+                    _animCts?.Cancel();
+                    StartAnim();
                 }
                 else
                 {
@@ -101,15 +108,39 @@ namespace HdrBrightControl
             }
         }
 
-        private void Animate()
+        private void StartAnim()
+        {
+            var cts = new CancellationTokenSource();
+            _animCts = cts;
+            _ = Slide(cts);   // fire-and-forget, non-blocking (yields to the message pump)
+        }
+
+        private async Task Slide(CancellationTokenSource cts)
+        {
+            float target = _checked ? 1f : 0f;
+            try
+            {
+                while (!cts.IsCancellationRequested)
+                {
+                    await Task.Delay(15, cts.Token);   // one-shot delay: yields to the pump (no blocking poll)
+                    if (cts.IsCancellationRequested) break;
+                    var ctx = _uiCtx;
+                    if (ctx != null) ctx.Post(Frame, null); else Frame(null);
+                }
+            }
+            finally
+            {
+                cts.Dispose();
+                if (ReferenceEquals(_animCts, cts)) _animCts = null;
+            }
+        }
+
+        private void Frame(object? state)
         {
             float target = _checked ? 1f : 0f;
             _onPosition += (target - _onPosition) * AnimationStep;
             if (Math.Abs(target - _onPosition) < AnimationDoneThreshold)
-            {
                 _onPosition = target;
-                _animation.Stop();
-            }
             Invalidate();
         }
 
@@ -181,7 +212,12 @@ namespace HdrBrightControl
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _animation.Dispose();
+            if (disposing)
+            {
+                _animCts?.Cancel();
+                _animCts?.Dispose();
+                _animCts = null;
+            }
             base.Dispose(disposing);
         }
     }

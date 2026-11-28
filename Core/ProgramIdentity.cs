@@ -67,6 +67,10 @@ namespace HdrBrightControl
             }
         }
 
+        /// <summary>True when name-only matching cannot decide — exe or product-folder tracking exists, so a process
+        /// may still belong to an entry without a name match. Lets the event filter skip expensive per-process work
+        /// for pure-name lists; mirrors the MatchProcess short-circuit below.</summary>
+        public bool MayMatchBeyondName => _byExe.Count > 0 || _productFolders.Count > 0;
         /// <summary>The entry with exactly this name, or null.</summary>
         public ListedProgram? Match(string? processName) =>
             !string.IsNullOrEmpty(processName) && _byName.TryGetValue(processName, out var program) ? program : null;

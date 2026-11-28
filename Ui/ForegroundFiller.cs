@@ -127,7 +127,13 @@ namespace HdrBrightControl
         /// <summary>Hidden control used as a stable UI-thread marshal target for win-event callbacks.</summary>
         private readonly Control _host = new();
         private readonly WinEventDelegate _winEventCallback;
+        // Event-driven debounce (not polling). ObserveForeground() restarts this on every rapid foreground change so it
+        // fires ApplyToForeground() exactly once, ~150ms after the final window settles - a one-shot delay per change.
         private readonly System.Windows.Forms.Timer _applyTimer = new() { Interval = ForegroundDebounceMs };
+
+        // Controlled fallback polling (defensible exception). SetWinEventHook covers foreground switches but not every
+        // external resize, so this low-frequency watchdog re-applies geometry as a safety net. It is effectively on-demand:
+        // ApplyToForeground() early-returns when the client area already fills the monitor, so it costs almost nothing.
         private readonly System.Windows.Forms.Timer _watchdog = new() { Interval = WatchdogIntervalMs };
 
         private IntPtr _hook;

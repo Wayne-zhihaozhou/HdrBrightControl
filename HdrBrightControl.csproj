@@ -42,4 +42,14 @@
     <AssemblyMetadata Include="BuildFlavor" Value="small" Condition="'$(SelfContained)' != 'true'" />
   </ItemGroup>
 
+  <!-- System.Management ships with Windows (v4 framework folder). Referenced directly so the build works
+       offline without a NuGet restore; its DLL is bundled into the self-contained output. The WMI event
+       watcher in ProcessEventSource.cs depends on it for ManagementEventWatcher / WqlEventQuery.
+  -->
+  <ItemGroup>
+    <Reference Include="System.Management">
+      <HintPath>C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.Management.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
 </Project>

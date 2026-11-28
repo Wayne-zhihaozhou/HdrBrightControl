@@ -2,17 +2,19 @@ using System;
 using System.IO;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace HdrBrightControl
 {
     /// <summary>
     /// Owns the tray icon, the background engine and (only while it is open) the settings window.
     /// There is no MainForm in the application context, so closing the window never ends the process; only "Exit" does.
+    /// All status/UI updates are driven by events from the engine and OS instead of a polling timer.
     /// </summary>
     internal sealed class TrayAppContext : ApplicationContext
     {
         private const int DisposeHiddenWindowAfterMs = 5000;
-        private const int TrayTimerIntervalMs = 500;
 
         private readonly HdrEngine _engine;
         private readonly TvBrightnessService _tvService;
@@ -21,10 +23,11 @@ namespace HdrBrightControl
         private readonly SingleInstance _instance;
         private ForegroundFiller _filler = null!;
         private readonly Control _dispatcher = new();
-        private readonly System.Windows.Forms.Timer _timer;
+
+        // One-shot dispose of the hidden window. Cancelled when the window reappears or Exit() runs.
+        private CancellationTokenSource? _disposeTimer;
 
         private MainForm? _form;
-        private long _formHiddenAt;
         private bool _exiting;
 
         public ITrayService TrayService => _tray;
@@ -44,9 +47,8 @@ namespace HdrBrightControl
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
-            _timer = new System.Windows.Forms.Timer { Interval = TrayTimerIntervalMs };
-            _timer.Tick += OnTick;
-            _timer.Start();
+            // The engine pushes status changes to this handler instead of a polling timer.
+            _engine.StatusChanged += OnEngineStatusChanged;
 
             _engine.Start();
             if (_startup.RefreshPath())
@@ -54,6 +56,7 @@ namespace HdrBrightControl
 
             ShowMain();
             StartListeningForActivation();
+            UpdateTrayStatus();
             _filler.Enable(_engine.Read(config => config.EnableForegroundFullscreen));
         }
 
@@ -77,14 +80,15 @@ namespace HdrBrightControl
             {
                 _form = new MainForm(_engine, SetPaused, _startup, _filler.Enable);
                 _form.HiddenToTray += OnFormHidden;
+                _form.VisibleChanged += OnFormVisibleChanged;
+                _form.FormClosed += OnFormClosed;
             }
             _form.ShowFromTray();
         }
 
-        private void OnFormHidden(object? sender, EventArgs e) => _formHiddenAt = Environment.TickCount64;
-
         private void SetPaused(bool paused)
         {
+            // Pause/resume automation without touching the window; the engine event drives any UI refresh.
             _engine.Paused = paused;
             _engine.Log("PAUSE", paused ? "自动化已暂停 – 不再自动切换 HDR。" : "自动化已重新启用。");
             if (_form is { IsDisposed: false, Visible: true }) _form.RefreshView();
@@ -100,34 +104,73 @@ namespace HdrBrightControl
             _engine.InvalidateHdrState(resumed: true);
         }
 
-        private void OnTick(object? sender, EventArgs e)
+        private void OnEngineStatusChanged(object? sender, EventArgs e)
         {
-            UpdateTrayStatus();
-
-            if (_form == null) return;
-
-            if (_form.IsDisposed)
-            {
-                _form = null;
-            }
-            else if (_form.Visible)
-            {
-                _form.RefreshView();
-            }
-            else if (Environment.TickCount64 - _formHiddenAt > DisposeHiddenWindowAfterMs)
-            {
-                var form = _form;
-                _form = null;
-                form.HiddenToTray -= OnFormHidden;
-                form.AllowExit();
-                form.Dispose();
-            }
+            // Engine runs on a background thread; marshal back to the UI thread before touching controls.
+            _dispatcher.BeginInvoke(UpdateTrayStatus);
         }
 
         private void UpdateTrayStatus()
         {
             var status = _engine.Status;
             _tray.UpdateState(status.HdrOn, status.Paused);
+
+            // Keep the open settings window in sync without polling. The engine event drives this refresh.
+            if (_form is { IsDisposed: false, Visible: true }) _form.RefreshView();
+        }
+
+        private void CancelPendingDispose()
+        {
+            if (_disposeTimer == null) return;
+            _disposeTimer.Cancel();
+            _disposeTimer.Dispose();
+            _disposeTimer = null;
+        }
+
+        private async void OnFormHidden(object? sender, EventArgs e)
+        {
+            // One-shot dispose: hide for DisposeHiddenWindowAfterMs, then exit if still hidden. A pending dispose is cancelled when the window reappears or Exit() runs.
+            CancelPendingDispose();
+
+            var token = new CancellationTokenSource();
+            _disposeTimer = token;
+
+            bool proceed = true;
+            try
+            {
+                await Task.Delay(DisposeHiddenWindowAfterMs, token.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // Re-show or Exit() cancelled the pending dispose -> window is still around.
+                proceed = false;
+            }
+
+            if (!proceed || _exiting) return;
+
+            // Only act if this dispose is still current (not superseded by a newer hide).
+            if (!ReferenceEquals(_disposeTimer, token)) return;
+
+            var form = _form;
+            _form = null;
+            if (form == null) return;
+            form.HiddenToTray -= OnFormHidden;
+            form.AllowExit();
+            form.Dispose();
+        }
+
+        private void OnFormVisibleChanged(object? sender, EventArgs e)
+        {
+            // Re-showing cancels the pending one-shot dispose so a visible window is not torn down mid-use.
+            if (_form is { Visible: true }) CancelPendingDispose();
+        }
+
+        private void OnFormClosed(object? sender, EventArgs e)
+        {
+            var form = _form;
+            _form = null;
+            if (form == null) return;
+            form.HiddenToTray -= OnFormHidden;
         }
 
         private void Exit()
@@ -135,22 +178,25 @@ namespace HdrBrightControl
             if (_exiting) return;
             _exiting = true;
 
-            _timer.Stop();
+            // Cancel a pending one-shot dispose so choosing Exit (or re-hiding) cannot resurrect the process afterwards.
+            CancelPendingDispose();
+
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             _engine.Stop();
 
-            if (_form is { IsDisposed: false })
+            var form = _form;
+            if (form is { IsDisposed: false })
             {
-                _form.AllowExit();
-                _form.Close();
-                _form.Dispose();
+                form.AllowExit();
+                form.Close();       // raises FormClosed -> OnFormClosed nulls the field + unsubscribes
+                form.Dispose();     // local `form` stays valid after the event handler runs
             }
             _form = null;
 
-            _dispatcher.Dispose();
             _filler.Dispose();
             _tray.Dispose();
+            _dispatcher.Dispose();
             ExitThread();
         }
     }
@@ -191,7 +237,7 @@ namespace HdrBrightControl
 
             var startupManager = new RegistryStartupManager();
 
-            Application.ThreadException += (_, e) => engine.WriteLine($"ERROR  界面异常：{e.Exception}");
+            Application.ThreadException += (_, e) => engine.WriteLine($"ERROR  \u754c\u9762\u5f02\u5e38\uff1a{e.Exception}");
             AppDomain.CurrentDomain.UnhandledException += (_, e) => engine.WriteLine($"FATAL  {e.ExceptionObject}");
 
             var context = new TrayAppContext(engine, tvService, startupManager, instance);
@@ -204,4 +250,3 @@ namespace HdrBrightControl
         }
     }
 }
-

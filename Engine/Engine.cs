@@ -75,6 +75,10 @@ namespace HdrBrightControl
 
         public EngineStatus Status { get; private set; } = new();
 
+        /// <summary>Fired whenever the computed HDR / pause status changes so the UI can react without polling.
+        /// Raised on the engine's own thread; subscribers marshal back to the UI thread before touching controls.</summary>
+        public event EventHandler? StatusChanged;
+
         private Thread? _thread;
         private volatile bool _stop;
         private readonly AutoResetEvent _wake = new(false);
@@ -151,6 +155,11 @@ namespace HdrBrightControl
         private Snapshot? _lastSnapshot;
 
         private bool _hdrAny;
+
+        // Track the last pushed status so StatusChanged only fires on a real change (host pushes instead of polls).
+        private bool _lastHdrOn;
+        private bool _lastPaused;
+        private bool _statusEmitted;
         private bool _verifyOn;
         private int _forceHdrQuery = 1;
         private bool _firstHdrQueryDone;
@@ -348,6 +357,15 @@ namespace HdrBrightControl
                 Paused = Paused,
                 BrightnessOwner = _brightness.Owner
             };
+            // Push status changes to the UI instead of the host polling every 500ms. Only fire on a real change so
+            // the tray icon and (when visible) the settings window update exactly when HDR/pause flips.
+            if (!_statusEmitted || Status.HdrOn != _lastHdrOn || Status.Paused != _lastPaused)
+            {
+                _lastHdrOn = Status.HdrOn;
+                _lastPaused = Status.Paused;
+                _statusEmitted = true;
+                StatusChanged?.Invoke(this, EventArgs.Empty);
+            }
         }
 
         /// <summary>
