@@ -38,18 +38,29 @@ namespace HdrBrightControl
                 // 1) 先显式铺满整块面板：即使后续定位/置顶失败，窗口也已覆盖整个物理屏幕。
                 _form.Bounds = screen.Bounds;
 
-                // 2) 正常显示为置顶窗口（保证一定会出现），然后再挂到桌面之下以位于任务栏之上。
+                // 2) 显示为置顶窗口（保证一定会出现）。
                 _form.Show();
+            }
+            catch (Exception ex)
+            {
+                _log?.Invoke($"黑屏创建/显示失败：{ex.Message}");
+                try { _form.Dispose(); } catch { }
+                _form = null;
+                return;
+            }
 
-                // 3) 把窗口挂到桌面（Progman / SHGetDesktopWindow）之下，使其位于任务栏之上。
-                var desktop = GetDesktopWindow();
-                if (desktop != IntPtr.Zero)
-                {
-                    try { SetParent(_form.Handle, desktop); }
-                    catch (Exception ex) { _log?.Invoke($"黑屏窗口父级设置失败：{ex.Message}"); }
-                }
+            // 3) 尽力而为把窗口挂到桌面（Progman）之下，使其位于任务栏之上。
+            //    查找不抛错；即便失败也不影响已显示的全屏黑画面。
+            var desktop = GetDesktopWindow();
+            if (desktop != IntPtr.Zero)
+            {
+                try { SetParent(_form.Handle, desktop); }
+                catch (Exception ex) { _log?.Invoke($"黑屏窗口父级设置失败：{ex.Message}"); }
+            }
 
-                // 4) 精确铺满并置顶（去掉异步标志，避免定位丢失）。
+            // 4) 精确铺满并置顶（去掉异步标志，避免定位丢失）。
+            try
+            {
                 PinToMonitor(_form, screen);
 
                 // 5) 强制立即重绘，确保整屏为纯黑、无闪烁与残留。
@@ -58,10 +69,7 @@ namespace HdrBrightControl
             }
             catch (Exception ex)
             {
-                _log?.Invoke($"黑屏显示失败：{ex.Message}");
-                try { _form.Dispose(); } catch { }
-                _form = null;
-                return;
+                _log?.Invoke($"黑屏定位/重绘失败：{ex.Message}");
             }
 
             _shown = true;
@@ -81,13 +89,9 @@ namespace HdrBrightControl
 
         private static IntPtr GetDesktopWindow()
         {
-            // 优先使用 SHGetDesktopWindow（桌面窗口的稳定句柄），再回退类名查找。
-            var h = SHGetDesktopWindow();
-            if (h != IntPtr.Zero) return h;
-            foreach (var cls in new[] { "Progman", "Shell_WndClass" })
-            {
-                try { var h2 = FindWindow(cls, IntPtr.Zero); if (h2 != IntPtr.Zero) return h2; } catch { }
-            }
+            // 仅用类名查找（不抛错，找不到返回 Zero）。Progman 为真实桌面窗口；Shell_WndClass 作回退。
+            try { var h = FindWindow("Progman", IntPtr.Zero); if (h != IntPtr.Zero) return h; } catch { }
+            try { var h = FindWindow("Shell_WndClass", IntPtr.Zero); if (h != IntPtr.Zero) return h; } catch { }
             return IntPtr.Zero;
         }
 
@@ -128,7 +132,6 @@ namespace HdrBrightControl
             protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); e.Graphics.FillRectangle(Brushes.Black, ClientRectangle); }
         }
 
-        [DllImport("shell32.dll")] private static extern IntPtr SHGetDesktopWindow();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string lpClassName, IntPtr lpWindowName);
         [DllImport("user32.dll")] private static extern IntPtr SetParent(IntPtr childWindow, IntPtr parentWindow);
         [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
