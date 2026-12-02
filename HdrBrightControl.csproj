@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <!-- Force Release configuration; Debug builds are prohibited -->
@@ -19,7 +19,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <RootNamespace>HdrBrightControl</RootNamespace>
     <AssemblyName>HdrBrightControl</AssemblyName>
-    <Version>2.6.6</Version>
+    <Version>2.6.7</Version>
     <!-- Shown in the exe's Properties › Details -->
     <Product>HDR亮控</Product>
     <Authors>Wayne-zhihaozhou</Authors>
