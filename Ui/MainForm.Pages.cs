@@ -206,8 +206,6 @@ namespace HdrBrightControl
             var brightnessHigh = new ModernButton { Text = "亮度 100", AutoSize = true, Margin = new Padding(ButtonSpacing) };
             var hdrOn = new ModernButton { Text = "HDR 开", AutoSize = true, Margin = new Padding(ButtonSpacing) };
             var hdrOff = new ModernButton { Text = "HDR 关", AutoSize = true, Margin = new Padding(ButtonSpacing) };
-            var blackScreen = new ModernButton { Text = "纯黑屏", AutoSize = true, Margin = new Padding(ButtonSpacing) };
-            var restoreScreen = new ModernButton { Text = "退出黑屏", AutoSize = true, Margin = new Padding(ButtonSpacing) };
 
             _toolTip.SetToolTip(testButton, "验证电视是否可达");
             _toolTip.SetToolTip(pairButton, "启动 TV CLI 配对流程");
@@ -215,8 +213,6 @@ namespace HdrBrightControl
             _toolTip.SetToolTip(brightnessHigh, "将电视亮度设为 100");
             _toolTip.SetToolTip(hdrOn, "强制开启电视 HDR");
             _toolTip.SetToolTip(hdrOff, "强制关闭电视 HDR");
-            _toolTip.SetToolTip(blackScreen, "显示纯黑屏（每个像素 000000，等同关机）");
-            _toolTip.SetToolTip(restoreScreen, "退出纯黑屏，恢复画面");
 
             testButton.Click += async (_, _) => await ShowTvResultAsync("测试中...", TvCli.TestConnectionAsync);
             pairButton.Click += async (_, _) => await ShowTvResultAsync("配对中...", TvCli.PairAsync);
@@ -224,8 +220,6 @@ namespace HdrBrightControl
             brightnessHigh.Click += async (_, _) => await ShowTvResultAsync("设置中...", () => SetTestBrightnessAsync(100));
             hdrOn.Click += async (_, _) => await ShowHdrResultAsync("开启中...", true);
             hdrOff.Click += async (_, _) => await ShowHdrResultAsync("关闭中...", false);
-            blackScreen.Click += (_, _) => { _showBlackScreen(); _tvStatusLabel.Text = "已纯黑屏（每个像素 000000，等同关机）。"; _tvStatusLabel.ForeColor = Color.Green; };
-            restoreScreen.Click += (_, _) => { _hideBlackScreen(); _tvStatusLabel.Text = "已退出黑屏，恢复画面。"; _tvStatusLabel.ForeColor = Color.Green; };
 
             var panel = new FlowLayoutPanel
             {
@@ -242,8 +236,6 @@ namespace HdrBrightControl
             panel.Controls.Add(brightnessHigh);
             panel.Controls.Add(hdrOn);
             panel.Controls.Add(hdrOff);
-            panel.Controls.Add(blackScreen);
-            panel.Controls.Add(restoreScreen);
             panel.Controls.Add(_tvStatusLabel);
             return panel;
         }

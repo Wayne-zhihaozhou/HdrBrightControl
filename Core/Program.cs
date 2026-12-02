@@ -17,7 +17,6 @@ namespace HdrBrightControl
         private readonly IStartupManager _startup;
         private readonly SingleInstance _instance;
         private ForegroundFiller _filler = null!;
-        private BlackScreen _blackScreen = null!;
         private readonly Control _dispatcher = new();
 
         private CancellationTokenSource? _disposeTimer;
@@ -36,8 +35,6 @@ namespace HdrBrightControl
                 message => _engine.Log("WINDOW", message),
                 () => _engine.NotifyForegroundChanged());
 
-            _blackScreen = new BlackScreen(
-                message => _engine.Log("BLACK", message));
             _tvService = tvService;
             _startup = startup;
             _instance = instance;
@@ -80,7 +77,7 @@ namespace HdrBrightControl
 
             if (_form == null || _form.IsDisposed)
             {
-                _form = new MainForm(_engine, SetPaused, _startup, _filler.Enable, _blackScreen.Show, _blackScreen.Hide);
+                _form = new MainForm(_engine, SetPaused, _startup, _filler.Enable);
                 _form.HiddenToTray += OnFormHidden;
                 _form.VisibleChanged += OnFormVisibleChanged;
                 _form.FormClosed += OnFormClosed;
@@ -196,7 +193,6 @@ namespace HdrBrightControl
             _form = null;
 
             _filler.Dispose();
-            _blackScreen.Dispose();
             _tray.Dispose();
             _dispatcher.Dispose();
             ExitThread();

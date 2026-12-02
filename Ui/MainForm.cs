@@ -25,8 +25,6 @@ namespace HdrBrightControl
         private readonly Action<bool> _setForegroundFill;
         private readonly Icon _windowIcon = AppIcons.Create(IconStyle.Vivid, 48);
         private readonly ToolTip _toolTip = new();
-        private readonly Action _showBlackScreen;
-        private readonly Action _hideBlackScreen;
 
         private readonly SegmentedTabs _tabs = new()
         {
@@ -56,15 +54,13 @@ namespace HdrBrightControl
 
         public event EventHandler? HiddenToTray;
 
-public MainForm(HdrEngine engine, Action<bool> setPaused, IStartupManager startup, Action<bool> setForegroundFill, Action showBlackScreen, Action hideBlackScreen)
+public MainForm(HdrEngine engine, Action<bool> setPaused, IStartupManager startup, Action<bool> setForegroundFill)
         {
             _engine = engine;
             _setPaused = setPaused;
             _startup = startup;
             _setForegroundFill = setForegroundFill;
 
-            _showBlackScreen = showBlackScreen;
-            _hideBlackScreen = hideBlackScreen;
             SuspendLayout();
 
             Text = "HDR亮控";
