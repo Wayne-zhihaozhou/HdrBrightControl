@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Drawing;
@@ -27,8 +27,15 @@ namespace HdrBrightControl
         private const uint SWP_ASYNCWINDOWPOS = 0x4000;
 
         private const int GWL_STYLE = -16;
+        private const int GWL_EXSTYLE = -20;
         private const int GW_OWNER = 4;
-        private const uint WS_MAXIMIZEBOX = 0x00020000;
+        private const uint WS_CHILD = 0x40000000;
+        private const uint WS_CAPTION = 0x00C00000;
+        // 注意：WS_MAXIMIZEBOX = 0x00010000；0x00020000 是 WS_MINIMIZEBOX。
+        // 旧值写错导致"只有最小化按钮、没有最大化按钮"的小窗口/对话框也被强制铺满。
+        private const uint WS_MAXIMIZEBOX = 0x00010000;
+        private const uint WS_EX_DLGMODALFRAME = 0x00000001;
+        private const uint WS_EX_TOOLWINDOW = 0x00000080;
 
         private const int VK_LBUTTON = 0x01;
         private const int VK_RBUTTON = 0x02;
@@ -329,11 +336,16 @@ namespace HdrBrightControl
 
             if (IsShellInfrastructureWindow(foreground)) return;
 
-            // 只调整有最大化框的应用主窗口；菜单/弹窗/工具窗等无最大化框，直接跳过。
-            if (!HasMaximizeBox(foreground)) return;
+            // 菜单/提示/通知等临时 UI 类名，即便在前台也不填满。
+            if (IsTransientUiClass(foreground)) return;
 
-            // 由 shell 拥有的顶层弹窗（如任务栏右键菜单）即便在前台也不填满。
-            if (IsOwnedByShellWindow(foreground)) return;
+            // 只调整"真正的程序主窗口"：有标题栏、非子窗口、且具备最大化框；
+            // 工具窗（WS_EX_TOOLWINDOW）与模态对话框（WS_EX_DLGMODALFRAME）一律跳过。
+            if (!IsFillableMainWindow(foreground)) return;
+
+            // 由 shell 拥有的顶层弹窗（如任务栏右键菜单），或拥有者仍可见的从属弹窗
+            // （典型模态对话框），即便在前台也不填满。
+            if (IsOwnedPopup(foreground)) return;
 
             if (IsIconic(foreground) || IsZoomed(foreground))
                 ShowWindow(foreground, SW_RESTORE);
@@ -414,18 +426,36 @@ namespace HdrBrightControl
                 "MultitaskingViewFrame";
         }
 
-        private static bool HasMaximizeBox(IntPtr window)
+        private static bool IsTransientUiClass(IntPtr window)
         {
-            var style = (uint)GetWindowLongPtr(window, GWL_STYLE);
-            return (style & WS_MAXIMIZEBOX) != 0;
+            var className = new StringBuilder(128);
+            if (GetClassName(window, className, className.Capacity) <= 0) return false;
+
+            return className.ToString() is
+                "#32768" or "ContextMenuPopupWnd" or "tooltips_class32" or
+                "SystemToast" or "Windows.UI.Core.CoreWindow";
         }
 
-        private static bool IsOwnedByShellWindow(IntPtr window)
+        private static bool IsFillableMainWindow(IntPtr window)
+        {
+            var style = (uint)GetWindowLongPtr(window, GWL_STYLE);
+            if ((style & WS_CHILD) != 0) return false;
+            if ((style & WS_CAPTION) != WS_CAPTION) return false;
+            if ((style & WS_MAXIMIZEBOX) == 0) return false;
+
+            var exStyle = (uint)GetWindowLongPtr(window, GWL_EXSTYLE);
+            if ((exStyle & (WS_EX_TOOLWINDOW | WS_EX_DLGMODALFRAME)) != 0) return false;
+
+            return true;
+        }
+
+        private static bool IsOwnedPopup(IntPtr window)
         {
             IntPtr owner = GetWindow(window, GW_OWNER);
             if (owner == IntPtr.Zero) return false;
 
-            return IsShellInfrastructureWindow(owner);
+            // shell 拥有的浮层（任务栏菜单等），或拥有者仍可见的从属窗口（模态对话框）。
+            return IsShellInfrastructureWindow(owner) || IsWindowVisible(owner);
         }
     }
 }
