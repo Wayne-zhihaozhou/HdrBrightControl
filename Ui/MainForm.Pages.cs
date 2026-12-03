@@ -149,6 +149,8 @@ namespace HdrBrightControl
             page.AddRow(SettingRow("启用亮度控制", "关闭后不再调整电视亮度。", _swBrightnessControl), SettingRowHeight);
             page.AddRow(SettingRow("前台窗口铺满屏幕", "开启后，当前前台窗口会被设为窗口式全屏（尺寸等于显示器分辨率），应用运行期间持续生效。", _swForegroundFill), SettingRowHeight);
             page.AddRow(SettingRow("输入框自动中文输入法", "焦点进入输入框时自动切换到中文输入法（微软拼音），详细过程记录到日志。", _swForceChineseIme), SettingRowHeight);
+            page.AddRow(SettingRow("鼠标闲置黑屏", "鼠标超过设定时间无操作时，所有显示器覆盖纯黑（#000000）并隐藏指针；移动鼠标立即恢复。", _swIdleBlackScreen), SettingRowHeight);
+            page.AddRow(SettingRow("黑屏等待时间（秒）", "鼠标无操作多久后进入黑屏，范围 10–3600 秒，默认 60 秒。", _idleBlackScreenSeconds), SettingRowHeight);
             page.AddRow(SettingRow("桌面亮度", "应用不在 HDR / SDR 列表中时使用的电视亮度。", _desktopBrightness), SettingRowHeight);
 
             AddSection(page, "高级", "设置文件、日志和重置。");

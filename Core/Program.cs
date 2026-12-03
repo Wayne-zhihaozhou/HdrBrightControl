@@ -19,6 +19,7 @@ namespace HdrBrightControl
         private ForegroundFiller _filler = null!;
         private readonly Control _dispatcher = new();
         private readonly InputFocusMonitor _inputFocusMonitor;
+        private readonly IdleBlackScreenService _idleBlackScreen;
 
         private CancellationTokenSource? _disposeTimer;
 
@@ -55,6 +56,11 @@ namespace HdrBrightControl
                 () => _engine.Read(config => config.ForceChineseImeOnInput));
             _inputFocusMonitor.InputFocusEntered += OnInputFocusEntered;
             _inputFocusMonitor.Start();
+
+            _idleBlackScreen = new IdleBlackScreenService(
+                message => _engine.Log("IDLE", message),
+                () => _engine.Read(config => (config.EnableIdleBlackScreen, config.IdleBlackScreenSeconds)));
+            _idleBlackScreen.Start();
 
             _engine.Start();
             if (_startup.RefreshPath())
@@ -212,6 +218,7 @@ namespace HdrBrightControl
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             _inputFocusMonitor.InputFocusEntered -= OnInputFocusEntered;
             _inputFocusMonitor.Dispose();
+            _idleBlackScreen.Dispose();
             _engine.Stop();
 
             var form = _form;

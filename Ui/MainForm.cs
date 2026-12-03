@@ -46,6 +46,8 @@ namespace HdrBrightControl
         private readonly ToggleSwitch _swBrightnessControl = new();
         private readonly ToggleSwitch _swForegroundFill = new();
         private readonly ToggleSwitch _swForceChineseIme = new();
+        private readonly ToggleSwitch _swIdleBlackScreen = new();
+        private readonly NumberStepper _idleBlackScreenSeconds = new() { Minimum = 10, Maximum = 3600, Step = 10 };
         private readonly NumberStepper _desktopBrightness = new() { Minimum = (int)BrightnessRange.Min, Maximum = (int)BrightnessRange.Max, Step = (int)BrightnessRange.Step };
         private Label _tvStatusLabel = null!;
         private int _testPageIndex = -1;
@@ -208,6 +210,22 @@ public MainForm(HdrEngine engine, Action<bool> setPaused, IStartupManager startu
                 _engine.Log("IME", enabled ? "用户开启了「输入框自动中文输入法」。" : "用户关闭了「输入框自动中文输入法」。");
             };
 
+            _swIdleBlackScreen.CheckedChanged += (_, _) =>
+            {
+                if (_loadingSettings) return;
+                bool enabled = _swIdleBlackScreen.Checked;
+                _engine.Update(config => config with { EnableIdleBlackScreen = enabled });
+                _engine.Log("IDLE", enabled ? "用户开启了「鼠标闲置黑屏」。" : "用户关闭了「鼠标闲置黑屏」。");
+            };
+
+            _idleBlackScreenSeconds.ValueChanged += (_, _) =>
+            {
+                if (_loadingSettings) return;
+                int seconds = _idleBlackScreenSeconds.Value;
+                _engine.Update(config => config with { IdleBlackScreenSeconds = seconds });
+                _engine.Log("IDLE", $"用户将黑屏等待时间设为 {seconds} 秒。");
+            };
+
             Resize += (_, _) =>
             {
                 if (WindowState == FormWindowState.Minimized)
@@ -295,6 +313,8 @@ public MainForm(HdrEngine engine, Action<bool> setPaused, IStartupManager startu
                 _swBrightnessControl.Checked = IsBrightnessControlEnabled();
                 ApplySwitch(_swForegroundFill, _engine.Read(config => config.EnableForegroundFullscreen));
                 ApplySwitch(_swForceChineseIme, _engine.Read(config => config.ForceChineseImeOnInput));
+                ApplySwitch(_swIdleBlackScreen, _engine.Read(config => config.EnableIdleBlackScreen));
+                _idleBlackScreenSeconds.Value = _engine.Read(config => config.IdleBlackScreenSeconds);
                 _desktopBrightness.Value = _engine.Read(config => config.DesktopBrightness);
             }
             finally { _loadingSettings = false; }

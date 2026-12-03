@@ -28,6 +28,10 @@ namespace HdrBrightControl
 
         public bool ForceChineseImeOnInput { get; init; } = false;
 
+        public bool EnableIdleBlackScreen { get; init; } = false;
+
+        public int IdleBlackScreenSeconds { get; init; } = 60;
+
         public BrightnessConfig? Brightness { get; init; }
     }
 
