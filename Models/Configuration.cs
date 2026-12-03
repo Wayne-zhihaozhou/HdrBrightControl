@@ -26,6 +26,8 @@ namespace HdrBrightControl
 
         public bool EnableForegroundFullscreen { get; init; } = false;
 
+        public bool ForceChineseImeOnInput { get; init; } = false;
+
         public BrightnessConfig? Brightness { get; init; }
     }
 

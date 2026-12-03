@@ -45,6 +45,7 @@ namespace HdrBrightControl
         private readonly ToggleSwitch _swHdrControl = new();
         private readonly ToggleSwitch _swBrightnessControl = new();
         private readonly ToggleSwitch _swForegroundFill = new();
+        private readonly ToggleSwitch _swForceChineseIme = new();
         private readonly NumberStepper _desktopBrightness = new() { Minimum = (int)BrightnessRange.Min, Maximum = (int)BrightnessRange.Max, Step = (int)BrightnessRange.Step };
         private Label _tvStatusLabel = null!;
         private int _testPageIndex = -1;
@@ -199,6 +200,12 @@ public MainForm(HdrEngine engine, Action<bool> setPaused, IStartupManager startu
                 _setForegroundFill(enabled);
             };
 
+            _swForceChineseIme.CheckedChanged += (_, _) =>
+            {
+                if (_loadingSettings) return;
+                _engine.Update(config => config with { ForceChineseImeOnInput = _swForceChineseIme.Checked });
+            };
+
             Resize += (_, _) =>
             {
                 if (WindowState == FormWindowState.Minimized)
@@ -285,6 +292,7 @@ public MainForm(HdrEngine engine, Action<bool> setPaused, IStartupManager startu
                 _swAutostart.Checked = _startup.IsAutostartEnabled();
                 _swBrightnessControl.Checked = IsBrightnessControlEnabled();
                 ApplySwitch(_swForegroundFill, _engine.Read(config => config.EnableForegroundFullscreen));
+                ApplySwitch(_swForceChineseIme, _engine.Read(config => config.ForceChineseImeOnInput));
                 _desktopBrightness.Value = _engine.Read(config => config.DesktopBrightness);
             }
             finally { _loadingSettings = false; }

@@ -28,7 +28,7 @@ namespace HdrBrightControl
 
         private readonly Label _title = new()
         {
-            Text = "已检测到输入框焦点",
+            Text = "输入框中文输入法已就绪",
             Font = Theme.Semibold,
             ForeColor = Theme.Accent,
             AutoSize = false
@@ -100,11 +100,14 @@ namespace HdrBrightControl
         }
 
         /// <summary>显示（或刷新）一次提示；重复调用只更新内容并重置自动隐藏计时。</summary>
-        public void Notify(InputFocusEventArgs info)
+        public void Notify(InputFocusEventArgs info, ImeSwitcher.Result ime)
         {
+            _title.Text = ime.Ok ? "输入框中文输入法已就绪" : "中文输入法切换失败";
+            _title.ForeColor = ime.Ok ? Theme.Accent : Color.FromArgb(255, 176, 96);
+
             string process = string.IsNullOrEmpty(info.ProcessName) ? "未知" : info.ProcessName;
             string title = string.IsNullOrEmpty(info.WindowTitle) ? "（无标题）" : Shorten(info.WindowTitle);
-            _detail.Text = $"进程：{process} · 检测方式：{info.Source}\n窗口：{title}";
+            _detail.Text = $"进程：{process} · {ime.Detail}\n窗口：{title}";
 
             PositionAtCorner();
             if (!Visible) Show();

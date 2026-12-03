@@ -51,7 +51,9 @@ namespace HdrBrightControl
             // 先创建 dispatcher 的窗口句柄，避免引擎线程在启动早期调用 BeginInvoke 时句柄尚未创建。
             EnsureDispatcherHandle();
 
-            _inputFocusMonitor = new InputFocusMonitor(message => _engine.Log("FOCUS", message));
+            _inputFocusMonitor = new InputFocusMonitor(
+                message => _engine.Log("FOCUS", message),
+                () => _engine.Read(config => config.ForceChineseImeOnInput));
             _inputFocusMonitor.InputFocusEntered += OnInputFocusEntered;
             _inputFocusMonitor.Start();
 
@@ -105,16 +107,21 @@ namespace HdrBrightControl
             try
             {
                 EnsureDispatcherHandle();
-                _dispatcher.BeginInvoke(new Action(() => ShowInputFocusToast(e)));
+                _dispatcher.BeginInvoke(new Action(() => HandleInputFocus(e)));
             }
             catch { }
         }
 
-        private void ShowInputFocusToast(InputFocusEventArgs info)
+        private void HandleInputFocus(InputFocusEventArgs info)
         {
             if (_exiting) return;
+            if (!_engine.Read(config => config.ForceChineseImeOnInput)) return;
+
+            var result = ImeSwitcher.ForceChinese();
+            _engine.Log("IME", $"{(result.Ok ? "已强制中文输入法" : "强制中文输入法失败")} – 进程 '{info.ProcessName}'（{result.Detail}；检测 {info.Source}）。");
+
             _inputFocusToast ??= new InputFocusToast();
-            _inputFocusToast.Notify(info);
+            _inputFocusToast.Notify(info, result);
         }
 
         private void OnDisplaySettingsChanged(object? sender, EventArgs e) => _engine.InvalidateHdrState();

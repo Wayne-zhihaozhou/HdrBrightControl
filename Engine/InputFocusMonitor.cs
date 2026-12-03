@@ -21,15 +21,17 @@ namespace HdrBrightControl
         private const int MissesBeforeRearm = 2;
 
         private readonly Action<string> _log;
+        private readonly Func<bool>? _enabled;
         private readonly object _gate = new();
         private volatile bool _running;
         private Thread? _thread;
 
         public event EventHandler<InputFocusEventArgs>? InputFocusEntered;
 
-        public InputFocusMonitor(Action<string> log)
+        public InputFocusMonitor(Action<string> log, Func<bool>? enabled = null)
         {
             _log = log;
+            _enabled = enabled;
         }
 
         public void Start()
@@ -55,21 +57,30 @@ namespace HdrBrightControl
 
             while (_running)
             {
-                var result = InputFocusDetector.Detect();
-
-                if (result.InInputBox)
+                if (_enabled == null || _enabled())
                 {
-                    misses = 0;
-                    if (armed)
+                    var result = InputFocusDetector.Detect();
+
+                    if (result.InInputBox)
                     {
-                        armed = false;
-                        RaiseEntered(result.Source);
+                        misses = 0;
+                        if (armed)
+                        {
+                            armed = false;
+                            RaiseEntered(result.Source);
+                        }
+                    }
+                    else if (!armed)
+                    {
+                        // 连续多次未检测到才认为焦点已离开，避免瞬时抖动导致重复弹窗。
+                        if (++misses >= MissesBeforeRearm) armed = true;
                     }
                 }
-                else if (!armed)
+                else
                 {
-                    // 连续多次未检测到才认为焦点已离开，避免瞬时抖动导致重复弹窗。
-                    if (++misses >= MissesBeforeRearm) armed = true;
+                    // 开关关闭：不做检测；重新开启时若焦点已在输入框中可立即触发。
+                    armed = true;
+                    misses = 0;
                 }
 
                 Thread.Sleep(PollIntervalMs);
