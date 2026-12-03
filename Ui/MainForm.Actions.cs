@@ -233,14 +233,22 @@ namespace HdrBrightControl
             RebuildImeRules();
         }
 
-        private void OnRemoveImeRule(string procName)
+        private void OnRemoveImeRule()
         {
+            string? procName = _selectedImeRule;
+            if (procName == null)
+            {
+                MessageBox.Show(this, "请先点击选择一个程序规则。", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
             var answer = MessageBox.Show(this,
                 $"是否移除 '{procName}' 的输入法规则？\n\n移除后，该程序将恢复默认行为：焦点进入输入框时自动切换中文输入法。",
                 "移除输入法规则", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             if (answer != DialogResult.Yes) return;
 
             _engine.RemoveImeRule(procName);
+            _selectedImeRule = null;
             RebuildImeRules();
         }
 

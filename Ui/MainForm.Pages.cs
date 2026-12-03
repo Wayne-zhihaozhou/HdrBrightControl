@@ -182,6 +182,10 @@ namespace HdrBrightControl
             var table = CreateScrollPage();
             var rules = _engine.GetImeRules();
 
+            if (_selectedImeRule != null &&
+                !rules.Exists(rule => string.Equals(rule.Name, _selectedImeRule, StringComparison.OrdinalIgnoreCase)))
+                _selectedImeRule = null;
+
             if (rules.Count == 0)
             {
                 table.AddRow(new Label
@@ -199,9 +203,7 @@ namespace HdrBrightControl
 
             foreach (var (name, enabled) in rules)
             {
-                var toggle = new ToggleSwitch { Checked = enabled, Margin = new Padding(0, 6, 10, 0) };
-                var remove = new ModernButton { Glyph = Theme.GlyphDelete, Text = "移除", AutoSize = true, Margin = new Padding(0) };
-                _toolTip.SetToolTip(remove, $"移除 '{name}' 的规则（恢复默认自动切换中文）");
+                var toggle = new ToggleSwitch { Checked = enabled };
 
                 string procName = name;
                 toggle.CheckedChanged += (_, _) =>
@@ -209,24 +211,44 @@ namespace HdrBrightControl
                     if (_loadingSettings) return;
                     _engine.SetImeRule(procName, toggle.Checked);
                 };
-                remove.Click += (_, _) => OnRemoveImeRule(procName);
 
-                var controls = new FlowLayoutPanel
+                var row = SettingRow(name, $"{name}.exe　·　按前台窗口进程匹配", toggle);
+                row.Tag = procName;
+                row.Cursor = Cursors.Hand;
+                row.BackColor = string.Equals(procName, _selectedImeRule, StringComparison.OrdinalIgnoreCase)
+                    ? Theme.ButtonBack
+                    : Theme.Surface;
+                _toolTip.SetToolTip(row, "点击选中该规则，再用底部「移除」按钮删除");
+
+                void SelectRow(object? sender, EventArgs e) => SelectImeRule(procName);
+                row.Click += SelectRow;
+                foreach (Control child in row.Controls)
                 {
-                    AutoSize = true,
-                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                    WrapContents = false,
-                    Margin = new Padding(0)
-                };
-                controls.Controls.Add(toggle);
-                controls.Controls.Add(remove);
+                    if (child is not Label) continue;
+                    child.Cursor = Cursors.Hand;
+                    child.Click += SelectRow;
+                }
 
-                table.AddRow(SettingRow(name, $"{name}.exe　·　按前台窗口进程匹配", controls), SettingRowHeight);
+                table.AddRow(row, SettingRowHeight);
             }
 
             table.AddFillerRow();
             table.Dock = DockStyle.Fill;
             _imeRulesHost.Controls.Add(table);
+        }
+
+        private void SelectImeRule(string procName)
+        {
+            _selectedImeRule = procName;
+            if (_imeRulesHost == null || _imeRulesHost.Controls.Count == 0) return;
+
+            foreach (Control control in _imeRulesHost.Controls[0].Controls)
+            {
+                if (control is not RoundedPanel row || row.Tag is not string key) continue;
+                row.BackColor = string.Equals(key, procName, StringComparison.OrdinalIgnoreCase)
+                    ? Theme.ButtonBack
+                    : Theme.Surface;
+            }
         }
 
         private Control BuildImeActions()
@@ -235,14 +257,17 @@ namespace HdrBrightControl
 
             var addExe = new ModernButton { Glyph = Theme.GlyphAdd, Text = "添加程序", AutoSize = true };
             var addRunning = new ModernButton { Glyph = Theme.GlyphAdd, Text = "添加正在运行", AutoSize = true };
+            var remove = new ModernButton { Glyph = Theme.GlyphDelete, Text = "移除", AutoSize = true };
 
             _toolTip.SetToolTip(addExe, "选择程序的 .exe 文件，添加输入法规则");
             _toolTip.SetToolTip(addRunning, "从正在运行的程序中选择，添加输入法规则");
+            _toolTip.SetToolTip(remove, "移除选中的规则（恢复默认自动切换中文）");
 
             addExe.Click += (_, _) => OnAddImeExe();
             addRunning.Click += (_, _) => OnAddImeRunning();
+            remove.Click += (_, _) => OnRemoveImeRule();
 
-            foreach (var button in new Control[] { addExe, addRunning })
+            foreach (var button in new Control[] { addExe, addRunning, remove })
             {
                 button.Margin = new Padding(0, 0, ButtonSpacing, 0);
                 buttons.Controls.Add(button);

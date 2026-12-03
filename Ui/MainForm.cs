@@ -47,6 +47,7 @@ namespace HdrBrightControl
         private readonly ToggleSwitch _swForegroundFill = new();
         private readonly ToggleSwitch _swForceChineseIme = new();
         private Panel _imeRulesHost = null!;
+        private string? _selectedImeRule;
         private readonly ToggleSwitch _swIdleBlackScreen = new();
         private readonly NumberStepper _idleBlackScreenSeconds = new() { Minimum = 10, Maximum = 3600, Step = 10 };
         private readonly NumberStepper _desktopBrightness = new() { Minimum = (int)BrightnessRange.Min, Maximum = (int)BrightnessRange.Max, Step = (int)BrightnessRange.Step };
