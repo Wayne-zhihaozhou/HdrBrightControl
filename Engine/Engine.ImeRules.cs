@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace HdrBrightControl
@@ -7,15 +8,17 @@ namespace HdrBrightControl
     public sealed partial class HdrEngine
     {
         /// <summary>
-        /// 读取全部输入法控制规则，按进程名排序。
+        /// 读取全部输入法控制规则，按进程名排序；附带已记录的程序路径（用于显示图标）。
         /// </summary>
-        public List<(string Name, bool Enabled)> GetImeRules()
+        public List<(string Name, bool Enabled, string? ExePath)> GetImeRules()
         {
             lock (Sync)
             {
+                var paths = Config.ProgramPaths ?? new Dictionary<string, string>();
                 return (Config.ImeRules ?? new Dictionary<string, bool>())
                     .OrderBy(entry => entry.Key, Cmp)
-                    .Select(entry => (entry.Key, entry.Value))
+                    .Select(entry => (entry.Key, entry.Value,
+                        paths.TryGetValue(entry.Key, out var path) ? path : null))
                     .ToList();
             }
         }
@@ -23,7 +26,7 @@ namespace HdrBrightControl
         /// <summary>
         /// 添加一条输入法规则，新规则默认开启（自动切换中文）。
         /// </summary>
-        public bool AddImeRule(string procName)
+        public bool AddImeRule(string procName, string? exePath = null)
         {
             if (string.IsNullOrWhiteSpace(procName) ||
                 procName.Equals(ProcessNames.Explorer, StringComparison.OrdinalIgnoreCase) ||
@@ -38,16 +41,21 @@ namespace HdrBrightControl
             lock (Sync)
             {
                 var rules = Config.ImeRules ?? new Dictionary<string, bool>(Cmp);
-                if (rules.ContainsKey(procName))
+                bool alreadyExists = rules.ContainsKey(procName);
+                if (!alreadyExists) rules[procName] = true;
+
+                if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+                    Config.ProgramPaths[procName] = exePath;
+
+                Config = Config with { ImeRules = rules };
+                InvalidateSnapshot();
+                Save();
+
+                if (alreadyExists)
                 {
                     Log("IME", $"'{procName}' 已在输入法规则中。");
                     return true;
                 }
-
-                rules[procName] = true;
-                Config = Config with { ImeRules = rules };
-                InvalidateSnapshot();
-                Save();
             }
 
             Log("IME", $"+ '{procName}' 已添加到输入法规则（默认开启自动切换中文）。");

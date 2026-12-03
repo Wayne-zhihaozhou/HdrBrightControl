@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace HdrBrightControl
@@ -141,15 +142,38 @@ namespace HdrBrightControl
 
         private Control BuildImePage()
         {
-            var page = new TableLayoutPanel { ColumnCount = 1, RowCount = 3, Margin = new Padding(0) };
+            var page = new TableLayoutPanel { ColumnCount = 1, RowCount = 4, Margin = new Padding(0) };
             page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, HintRowHeight));
+            page.RowStyles.Add(new RowStyle(SizeType.Absolute, SearchRowHeight));
             page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, ActionRowHeight));
 
-            var hint = new Label
+            page.Controls.Add(BuildImeHint(), 0, 0);
+            page.Controls.Add(BuildSearchCard(_searchIme), 0, 1);
+
+            var listCard = new RoundedPanel
             {
-                UseMnemonic = false,
+                Radius = 12,
+                BackColor = Theme.Surface,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0),
+                Padding = new Padding(6)
+            };
+            listCard.Controls.Add(_imeRules);
+            _toolTip.SetToolTip(_imeRules, "点击右侧开关：开 = 自动切换中文输入法，关 = 不自动切换");
+            page.Controls.Add(listCard, 0, 2);
+            page.Controls.Add(BuildImeActions(), 0, 3);
+
+            return page;
+        }
+
+        private static Control BuildImeHint()
+        {
+            var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1, Margin = new Padding(0) };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            row.Controls.Add(new Label
+            {
                 Text = "开 = 焦点进入输入框时自动切换中文输入法　·　关 = 不自动切换　·　未添加的程序默认自动切换",
                 Font = Theme.Small,
                 ForeColor = Theme.Muted,
@@ -158,97 +182,26 @@ namespace HdrBrightControl
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleLeft,
                 Margin = new Padding(2, 0, 0, 0)
-            };
-
-            _imeRulesHost = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
-
-            page.Controls.Add(hint, 0, 0);
-            page.Controls.Add(_imeRulesHost, 0, 1);
-            page.Controls.Add(BuildImeActions(), 0, 2);
-            return page;
+            }, 0, 0);
+            return row;
         }
 
         private void RebuildImeRules()
         {
-            if (_imeRulesHost == null) return;
-
-            while (_imeRulesHost.Controls.Count > 0)
-            {
-                var old = _imeRulesHost.Controls[0];
-                _imeRulesHost.Controls.RemoveAt(0);
-                old.Dispose();
-            }
-
-            var table = CreateScrollPage();
-            var rules = _engine.GetImeRules();
-
-            if (_selectedImeRule != null &&
-                !rules.Exists(rule => string.Equals(rule.Name, _selectedImeRule, StringComparison.OrdinalIgnoreCase)))
-                _selectedImeRule = null;
-
-            if (rules.Count == 0)
-            {
-                table.AddRow(new Label
+            string filter = _searchIme.Text.Trim();
+            ImeRuleItem[] items = _engine.GetImeRules()
+                .Where(rule => filter.Length == 0 || rule.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                .Select(rule => new ImeRuleItem
                 {
-                    UseMnemonic = false,
-                    Text = "暂无规则。未添加的程序默认自动切换中文输入法；使用下方按钮添加需要单独控制的程序。",
-                    Font = Theme.Small,
-                    ForeColor = Theme.Muted,
-                    AutoSize = false,
-                    Dock = DockStyle.Fill,
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    Margin = new Padding(2, 0, 0, 0)
-                }, SettingRowHeight);
-            }
+                    Key = "proc:" + rule.Name,
+                    Name = rule.Name,
+                    Subtitle = $"程序  ·  {rule.Name}.exe",
+                    ExePath = rule.ExePath,
+                    Enabled = rule.Enabled
+                })
+                .ToArray();
 
-            foreach (var (name, enabled) in rules)
-            {
-                var toggle = new ToggleSwitch { Checked = enabled };
-
-                string procName = name;
-                toggle.CheckedChanged += (_, _) =>
-                {
-                    if (_loadingSettings) return;
-                    _engine.SetImeRule(procName, toggle.Checked);
-                };
-
-                var row = SettingRow(name, $"{name}.exe　·　按前台窗口进程匹配", toggle);
-                row.Tag = procName;
-                row.Cursor = Cursors.Hand;
-                row.BackColor = string.Equals(procName, _selectedImeRule, StringComparison.OrdinalIgnoreCase)
-                    ? Theme.ButtonBack
-                    : Theme.Surface;
-                _toolTip.SetToolTip(row, "点击选中该规则，再用底部「移除」按钮删除");
-
-                void SelectRow(object? sender, EventArgs e) => SelectImeRule(procName);
-                row.Click += SelectRow;
-                foreach (Control child in row.Controls)
-                {
-                    if (child is not Label) continue;
-                    child.Cursor = Cursors.Hand;
-                    child.Click += SelectRow;
-                }
-
-                table.AddRow(row, SettingRowHeight);
-            }
-
-            table.AddFillerRow();
-            table.Dock = DockStyle.Fill;
-            _imeRulesHost.Controls.Add(table);
-        }
-
-        private void SelectImeRule(string procName)
-        {
-            _selectedImeRule = procName;
-            if (_imeRulesHost == null || _imeRulesHost.Controls.Count == 0) return;
-
-            foreach (Control control in _imeRulesHost.Controls[0].Controls)
-            {
-                if (control is not RoundedPanel row || row.Tag is not string key) continue;
-                row.BackColor = string.Equals(key, procName, StringComparison.OrdinalIgnoreCase)
-                    ? Theme.ButtonBack
-                    : Theme.Surface;
-            }
+            _imeRules.SetItems(items, _imeRules.SelectedItem?.Key);
         }
 
         private Control BuildImeActions()

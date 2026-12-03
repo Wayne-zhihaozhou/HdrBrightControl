@@ -219,7 +219,7 @@ namespace HdrBrightControl
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
 
             foreach (string file in dialog.FileNames)
-                _engine.AddImeRule(HdrEngine.CleanExeInput(file));
+                _engine.AddImeRule(HdrEngine.CleanExeInput(file), exePath: file);
 
             RebuildImeRules();
         }
@@ -229,26 +229,25 @@ namespace HdrBrightControl
             var picked = PickRunningProcess();
             if (picked == null) return;
 
-            _engine.AddImeRule(picked.Value.Name);
+            _engine.AddImeRule(picked.Value.Name, exePath: picked.Value.Path);
             RebuildImeRules();
         }
 
         private void OnRemoveImeRule()
         {
-            string? procName = _selectedImeRule;
-            if (procName == null)
+            var selected = _imeRules.SelectedItem;
+            if (selected == null)
             {
-                MessageBox.Show(this, "请先点击选择一个程序规则。", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "请先选择一个程序规则。", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
             var answer = MessageBox.Show(this,
-                $"是否移除 '{procName}' 的输入法规则？\n\n移除后，该程序将恢复默认行为：焦点进入输入框时自动切换中文输入法。",
+                $"是否移除 '{selected.Name}' 的输入法规则？\n\n移除后，该程序将恢复默认行为：焦点进入输入框时自动切换中文输入法。",
                 "移除输入法规则", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             if (answer != DialogResult.Yes) return;
 
-            _engine.RemoveImeRule(procName);
-            _selectedImeRule = null;
+            _engine.RemoveImeRule(selected.Name);
             RebuildImeRules();
         }
 
