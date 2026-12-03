@@ -28,6 +28,12 @@ namespace HdrBrightControl
 
         public bool ForceChineseImeOnInput { get; init; } = false;
 
+        /// <summary>
+        /// 按程序的输入法控制规则：键为进程名（不含 .exe），值表示焦点进入输入框时是否自动切换中文输入法。
+        /// 未添加规则的程序默认自动切换（兜底）。
+        /// </summary>
+        public Dictionary<string, bool> ImeRules { get; init; } = new();
+
         public bool EnableIdleBlackScreen { get; init; } = false;
 
         public int IdleBlackScreenSeconds { get; init; } = 60;

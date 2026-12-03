@@ -46,6 +46,7 @@ namespace HdrBrightControl
         private readonly ToggleSwitch _swBrightnessControl = new();
         private readonly ToggleSwitch _swForegroundFill = new();
         private readonly ToggleSwitch _swForceChineseIme = new();
+        private Panel _imeRulesHost = null!;
         private readonly ToggleSwitch _swIdleBlackScreen = new();
         private readonly NumberStepper _idleBlackScreenSeconds = new() { Minimum = 10, Maximum = 3600, Step = 10 };
         private readonly NumberStepper _desktopBrightness = new() { Minimum = (int)BrightnessRange.Min, Maximum = (int)BrightnessRange.Max, Step = (int)BrightnessRange.Step };
@@ -81,12 +82,14 @@ public MainForm(HdrEngine engine, Action<bool> setPaused, IStartupManager startu
 
             _tabs.AddTab("HDR");
             _tabs.AddTab("SDR");
+            _tabs.AddTab("输入法");
             _tabs.AddTab("测试");
             _tabs.AddTab("设置");
             root.Controls.Add(_tabs, 0, 0);
 
             AddPage(BuildGamesPage(ProgramListKind.Hdr));
             AddPage(BuildGamesPage(ProgramListKind.Sdr));
+            AddPage(BuildImePage());
             _testPageIndex = _pages.Count;
             AddPage(BuildTestPage());
             AddPage(BuildSettingsPage());
@@ -316,6 +319,7 @@ public MainForm(HdrEngine engine, Action<bool> setPaused, IStartupManager startu
                 ApplySwitch(_swIdleBlackScreen, _engine.Read(config => config.EnableIdleBlackScreen));
                 _idleBlackScreenSeconds.Value = _engine.Read(config => config.IdleBlackScreenSeconds);
                 _desktopBrightness.Value = _engine.Read(config => config.DesktopBrightness);
+                RebuildImeRules();
             }
             finally { _loadingSettings = false; }
         }

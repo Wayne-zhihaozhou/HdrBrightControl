@@ -122,6 +122,13 @@ namespace HdrBrightControl
             if (_exiting) return;
             if (!_engine.Read(config => config.ForceChineseImeOnInput)) return;
 
+            // 前台窗口判断：命中「输入法」页规则且开关为关时不自动切换；未添加规则的程序兜底切换中文。
+            if (!_engine.ShouldForceChineseIme(info.ProcessName))
+            {
+                _engine.Log("IME", $"前台程序 '{info.ProcessName}' 的输入法规则为关 – 跳过自动切换。");
+                return;
+            }
+
             _engine.Log("IME", $"开始强制中文输入法 – 进程 '{info.ProcessName}'，窗口 '{info.WindowTitle}'（检测方式 {info.Source}）。");
             var result = ImeSwitcher.ForceChinese(message => _engine.Log("IME", message));
             _engine.Log("IME", $"{(result.Ok ? "强制中文输入法成功" : "强制中文输入法失败")} – {result.Detail}。");

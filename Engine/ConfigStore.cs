@@ -34,6 +34,11 @@ namespace HdrBrightControl
             var lastLaunched = config.LastLaunchedAt ?? new Dictionary<string, long>();
             result = result with { LastLaunchedAt = lastLaunched };
 
+            var imeRules = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in config.ImeRules ?? new Dictionary<string, bool>())
+                if (!string.IsNullOrWhiteSpace(entry.Key)) imeRules[entry.Key.Trim().ToLowerInvariant()] = entry.Value;
+            result = result with { ImeRules = imeRules };
+
             var brightness = config.Brightness ?? new BrightnessConfig();
             result = result with { Brightness = brightness };
 

@@ -207,6 +207,43 @@ namespace HdrBrightControl
             return dialog.Selected;
         }
 
+        private void OnAddImeExe()
+        {
+            using var dialog = new OpenFileDialog
+            {
+                Title = "选择要设置输入法规则的程序（.exe）",
+                Filter = "Programs (*.exe)|*.exe|All files (*.*)|*.*",
+                Multiselect = true,
+                InitialDirectory = string.Empty
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+            foreach (string file in dialog.FileNames)
+                _engine.AddImeRule(HdrEngine.CleanExeInput(file));
+
+            RebuildImeRules();
+        }
+
+        private void OnAddImeRunning()
+        {
+            var picked = PickRunningProcess();
+            if (picked == null) return;
+
+            _engine.AddImeRule(picked.Value.Name);
+            RebuildImeRules();
+        }
+
+        private void OnRemoveImeRule(string procName)
+        {
+            var answer = MessageBox.Show(this,
+                $"是否移除 '{procName}' 的输入法规则？\n\n移除后，该程序将恢复默认行为：焦点进入输入框时自动切换中文输入法。",
+                "移除输入法规则", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes) return;
+
+            _engine.RemoveImeRule(procName);
+            RebuildImeRules();
+        }
+
         private void OnRemoveGame(ProgramListKind kind)
         {
             var list = kind == ProgramListKind.Sdr ? _gamesSdr : _gamesHdr;

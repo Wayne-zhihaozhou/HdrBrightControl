@@ -139,6 +139,117 @@ namespace HdrBrightControl
             return buttons;
         }
 
+        private Control BuildImePage()
+        {
+            var page = new TableLayoutPanel { ColumnCount = 1, RowCount = 3, Margin = new Padding(0) };
+            page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            page.RowStyles.Add(new RowStyle(SizeType.Absolute, HintRowHeight));
+            page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            page.RowStyles.Add(new RowStyle(SizeType.Absolute, ActionRowHeight));
+
+            var hint = new Label
+            {
+                UseMnemonic = false,
+                Text = "开 = 焦点进入输入框时自动切换中文输入法　·　关 = 不自动切换　·　未添加的程序默认自动切换",
+                Font = Theme.Small,
+                ForeColor = Theme.Muted,
+                AutoSize = false,
+                AutoEllipsis = true,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Margin = new Padding(2, 0, 0, 0)
+            };
+
+            _imeRulesHost = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
+
+            page.Controls.Add(hint, 0, 0);
+            page.Controls.Add(_imeRulesHost, 0, 1);
+            page.Controls.Add(BuildImeActions(), 0, 2);
+            return page;
+        }
+
+        private void RebuildImeRules()
+        {
+            if (_imeRulesHost == null) return;
+
+            while (_imeRulesHost.Controls.Count > 0)
+            {
+                var old = _imeRulesHost.Controls[0];
+                _imeRulesHost.Controls.RemoveAt(0);
+                old.Dispose();
+            }
+
+            var table = CreateScrollPage();
+            var rules = _engine.GetImeRules();
+
+            if (rules.Count == 0)
+            {
+                table.AddRow(new Label
+                {
+                    UseMnemonic = false,
+                    Text = "暂无规则。未添加的程序默认自动切换中文输入法；使用下方按钮添加需要单独控制的程序。",
+                    Font = Theme.Small,
+                    ForeColor = Theme.Muted,
+                    AutoSize = false,
+                    Dock = DockStyle.Fill,
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Margin = new Padding(2, 0, 0, 0)
+                }, SettingRowHeight);
+            }
+
+            foreach (var (name, enabled) in rules)
+            {
+                var toggle = new ToggleSwitch { Checked = enabled, Margin = new Padding(0, 6, 10, 0) };
+                var remove = new ModernButton { Glyph = Theme.GlyphDelete, Text = "移除", AutoSize = true, Margin = new Padding(0) };
+                _toolTip.SetToolTip(remove, $"移除 '{name}' 的规则（恢复默认自动切换中文）");
+
+                string procName = name;
+                toggle.CheckedChanged += (_, _) =>
+                {
+                    if (_loadingSettings) return;
+                    _engine.SetImeRule(procName, toggle.Checked);
+                };
+                remove.Click += (_, _) => OnRemoveImeRule(procName);
+
+                var controls = new FlowLayoutPanel
+                {
+                    AutoSize = true,
+                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                    WrapContents = false,
+                    Margin = new Padding(0)
+                };
+                controls.Controls.Add(toggle);
+                controls.Controls.Add(remove);
+
+                table.AddRow(SettingRow(name, $"{name}.exe　·　按前台窗口进程匹配", controls), SettingRowHeight);
+            }
+
+            table.AddFillerRow();
+            table.Dock = DockStyle.Fill;
+            _imeRulesHost.Controls.Add(table);
+        }
+
+        private Control BuildImeActions()
+        {
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 12, 0, 0) };
+
+            var addExe = new ModernButton { Glyph = Theme.GlyphAdd, Text = "添加程序", AutoSize = true };
+            var addRunning = new ModernButton { Glyph = Theme.GlyphAdd, Text = "添加正在运行", AutoSize = true };
+
+            _toolTip.SetToolTip(addExe, "选择程序的 .exe 文件，添加输入法规则");
+            _toolTip.SetToolTip(addRunning, "从正在运行的程序中选择，添加输入法规则");
+
+            addExe.Click += (_, _) => OnAddImeExe();
+            addRunning.Click += (_, _) => OnAddImeRunning();
+
+            foreach (var button in new Control[] { addExe, addRunning })
+            {
+                button.Margin = new Padding(0, 0, ButtonSpacing, 0);
+                buttons.Controls.Add(button);
+            }
+            return buttons;
+        }
+
         private Control BuildSettingsPage()
         {
             var page = CreateScrollPage();
@@ -148,7 +259,7 @@ namespace HdrBrightControl
             page.AddRow(SettingRow("启用 HDR 控制", "关闭后不再自动切换 HDR。", _swHdrControl), SettingRowHeight);
             page.AddRow(SettingRow("启用亮度控制", "关闭后不再调整电视亮度。", _swBrightnessControl), SettingRowHeight);
             page.AddRow(SettingRow("前台窗口铺满屏幕", "开启后，当前前台窗口会被设为窗口式全屏（尺寸等于显示器分辨率），应用运行期间持续生效。", _swForegroundFill), SettingRowHeight);
-            page.AddRow(SettingRow("输入框自动中文输入法", "焦点进入输入框时自动切换到中文输入法（微软拼音），详细过程记录到日志。", _swForceChineseIme), SettingRowHeight);
+            page.AddRow(SettingRow("输入框自动中文输入法", "焦点进入输入框时自动切换到中文输入法（微软拼音）；可在「输入法」页按程序单独设置开关。", _swForceChineseIme), SettingRowHeight);
             page.AddRow(SettingRow("鼠标闲置黑屏", "鼠标超过设定时间无操作时，所有显示器覆盖纯黑（#000000）并隐藏指针；移动鼠标立即恢复。", _swIdleBlackScreen), SettingRowHeight);
             page.AddRow(SettingRow("黑屏等待时间（秒）", "鼠标无操作多久后进入黑屏，范围 10–3600 秒，默认 60 秒。", _idleBlackScreenSeconds), SettingRowHeight);
             page.AddRow(SettingRow("桌面亮度", "应用不在 HDR / SDR 列表中时使用的电视亮度。", _desktopBrightness), SettingRowHeight);
