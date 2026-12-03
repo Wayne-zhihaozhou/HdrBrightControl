@@ -203,7 +203,9 @@ public MainForm(HdrEngine engine, Action<bool> setPaused, IStartupManager startu
             _swForceChineseIme.CheckedChanged += (_, _) =>
             {
                 if (_loadingSettings) return;
-                _engine.Update(config => config with { ForceChineseImeOnInput = _swForceChineseIme.Checked });
+                bool enabled = _swForceChineseIme.Checked;
+                _engine.Update(config => config with { ForceChineseImeOnInput = enabled });
+                _engine.Log("IME", enabled ? "用户开启了「输入框自动中文输入法」。" : "用户关闭了「输入框自动中文输入法」。");
             };
 
             Resize += (_, _) =>

@@ -19,7 +19,6 @@ namespace HdrBrightControl
         private ForegroundFiller _filler = null!;
         private readonly Control _dispatcher = new();
         private readonly InputFocusMonitor _inputFocusMonitor;
-        private InputFocusToast? _inputFocusToast;
 
         private CancellationTokenSource? _disposeTimer;
 
@@ -117,11 +116,9 @@ namespace HdrBrightControl
             if (_exiting) return;
             if (!_engine.Read(config => config.ForceChineseImeOnInput)) return;
 
-            var result = ImeSwitcher.ForceChinese();
-            _engine.Log("IME", $"{(result.Ok ? "已强制中文输入法" : "强制中文输入法失败")} – 进程 '{info.ProcessName}'（{result.Detail}；检测 {info.Source}）。");
-
-            _inputFocusToast ??= new InputFocusToast();
-            _inputFocusToast.Notify(info, result);
+            _engine.Log("IME", $"开始强制中文输入法 – 进程 '{info.ProcessName}'，窗口 '{info.WindowTitle}'（检测方式 {info.Source}）。");
+            var result = ImeSwitcher.ForceChinese(message => _engine.Log("IME", message));
+            _engine.Log("IME", $"{(result.Ok ? "强制中文输入法成功" : "强制中文输入法失败")} – {result.Detail}。");
         }
 
         private void OnDisplaySettingsChanged(object? sender, EventArgs e) => _engine.InvalidateHdrState();
@@ -215,8 +212,6 @@ namespace HdrBrightControl
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             _inputFocusMonitor.InputFocusEntered -= OnInputFocusEntered;
             _inputFocusMonitor.Dispose();
-            _inputFocusToast?.Dispose();
-            _inputFocusToast = null;
             _engine.Stop();
 
             var form = _form;

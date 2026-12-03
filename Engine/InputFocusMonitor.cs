@@ -54,12 +54,20 @@ namespace HdrBrightControl
         {
             bool armed = true;
             int misses = 0;
+            bool? lastEnabled = null;
 
             while (_running)
             {
-                if (_enabled == null || _enabled())
+                bool enabled = _enabled == null || _enabled();
+                if (enabled != lastEnabled)
                 {
-                    var result = InputFocusDetector.Detect();
+                    lastEnabled = enabled;
+                    _log(enabled ? "开关已开启 – 开始输入框焦点检测。" : "开关已关闭 – 暂停输入框焦点检测。");
+                }
+
+                if (enabled)
+                {
+                    var result = InputFocusDetector.Detect(message => _log(message));
 
                     if (result.InInputBox)
                     {
@@ -72,8 +80,12 @@ namespace HdrBrightControl
                     }
                     else if (!armed)
                     {
-                        // 连续多次未检测到才认为焦点已离开，避免瞬时抖动导致重复弹窗。
-                        if (++misses >= MissesBeforeRearm) armed = true;
+                        // 连续多次未检测到才认为焦点已离开，避免瞬时抖动导致重复触发。
+                        if (++misses >= MissesBeforeRearm)
+                        {
+                            armed = true;
+                            _log("焦点已离开输入框 – 等待下一次进入。");
+                        }
                     }
                 }
                 else
