@@ -18,6 +18,8 @@ namespace HdrBrightControl
         private readonly SingleInstance _instance;
         private ForegroundFiller _filler = null!;
         private readonly Control _dispatcher = new();
+        private readonly InputFocusMonitor _inputFocusMonitor;
+        private InputFocusToast? _inputFocusToast;
 
         private CancellationTokenSource? _disposeTimer;
 
@@ -48,6 +50,10 @@ namespace HdrBrightControl
 
             // 先创建 dispatcher 的窗口句柄，避免引擎线程在启动早期调用 BeginInvoke 时句柄尚未创建。
             EnsureDispatcherHandle();
+
+            _inputFocusMonitor = new InputFocusMonitor(message => _engine.Log("FOCUS", message));
+            _inputFocusMonitor.InputFocusEntered += OnInputFocusEntered;
+            _inputFocusMonitor.Start();
 
             _engine.Start();
             if (_startup.RefreshPath())
@@ -90,6 +96,25 @@ namespace HdrBrightControl
             _engine.Paused = paused;
             _engine.Log("PAUSE", paused ? "自动化已暂停 – 不再自动切换 HDR。" : "自动化已重新启用。");
             if (_form is { IsDisposed: false, Visible: true }) _form.RefreshView();
+        }
+
+        private void OnInputFocusEntered(object? sender, InputFocusEventArgs e)
+        {
+            if (_exiting) return;
+
+            try
+            {
+                EnsureDispatcherHandle();
+                _dispatcher.BeginInvoke(new Action(() => ShowInputFocusToast(e)));
+            }
+            catch { }
+        }
+
+        private void ShowInputFocusToast(InputFocusEventArgs info)
+        {
+            if (_exiting) return;
+            _inputFocusToast ??= new InputFocusToast();
+            _inputFocusToast.Notify(info);
         }
 
         private void OnDisplaySettingsChanged(object? sender, EventArgs e) => _engine.InvalidateHdrState();
@@ -181,6 +206,10 @@ namespace HdrBrightControl
 
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            _inputFocusMonitor.InputFocusEntered -= OnInputFocusEntered;
+            _inputFocusMonitor.Dispose();
+            _inputFocusToast?.Dispose();
+            _inputFocusToast = null;
             _engine.Stop();
 
             var form = _form;
