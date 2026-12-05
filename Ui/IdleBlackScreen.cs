@@ -15,9 +15,12 @@ namespace HdrBrightControl
     /// 也不用电视亮度 0（只是亮度映射，像素值不一定为 0）；纯黑覆盖窗可严格保证像素为 000000。
     /// 闲置判定使用 GetLastInputInfo：鼠标移动/按键/滚轮均算活动，键盘输入也会阻止黑屏（避免打字时误黑屏）。
     /// 排除场景（看视频等鼠标不动但需要看屏幕的情况）：
-    /// 1. 系统存在"显示器保持"电源请求（PowerGetActiveRequests）：播放器/浏览器播视频、演示、游戏等
-    ///    会通过 SetThreadExecutionState(ES_DISPLAY_REQUIRED) 或 PowerCreateRequest 声明该请求；
-    /// 2. 前台窗口铺满整个显示器（真全屏，容差 2px）：覆盖未声明电源请求的全屏播放/演示软件。
+    /// 1. 系统执行状态含 ES_DISPLAY_REQUIRED（CallNtPowerInformation/SystemExecutionState）：
+    ///    播放器/浏览器播视频、演示、游戏等会通过 SetThreadExecutionState(ES_DISPLAY_REQUIRED) 声明；
+    ///    注意 PowerGetActiveRequests 虽有文档但 powrprof.dll 并未导出该函数，不可用；
+    /// 2. 前台窗口客户区铺满整个显示器（真全屏，容差 2px）：覆盖未声明电源请求的全屏播放/演示软件。
+    ///    必须用客户区而非窗口矩形：GetWindowRect 含隐形调整边框（约 8px），会把
+    ///    「前台窗口铺满屏幕」功能（底部留 5px）的普通窗口误判成全屏。
     /// </summary>
     internal sealed class IdleBlackScreenService : IDisposable
     {
@@ -57,12 +60,12 @@ namespace HdrBrightControl
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr GetModuleHandle(string? moduleName);
 
-        // 电源请求：RequestType=0 即 PowerRequestDisplayRequired（显示器保持常亮）。
+        // SystemExecutionState（信息类 16）：返回当前聚合的 ES_* 执行状态标志。
         [DllImport("powrprof.dll")]
-        private static extern uint PowerGetActiveRequests(int requestType, out IntPtr requestList, out uint count, uint flags);
+        private static extern int CallNtPowerInformation(int informationLevel, IntPtr inputBuffer, int inputSize, out uint outputBuffer, int outputSize);
 
-        [DllImport("kernel32.dll")]
-        private static extern IntPtr LocalFree(IntPtr hMem);
+        private const int SystemExecutionState = 16;
+        private const uint ES_DISPLAY_REQUIRED = 0x00000002;
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
@@ -79,7 +82,11 @@ namespace HdrBrightControl
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetWindowRect(IntPtr window, out RECT rect);
+        private static extern bool GetClientRect(IntPtr window, out RECT rect);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool ClientToScreen(IntPtr window, ref POINT point);
 
         [DllImport("user32.dll")]
         private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
@@ -101,6 +108,13 @@ namespace HdrBrightControl
             public int Top;
             public int Right;
             public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT
+        {
+            public int X;
+            public int Y;
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -136,6 +150,7 @@ namespace HdrBrightControl
         private bool _shown;
         private bool? _lastEnabled;
         private bool _lastSuppressed;
+        private string? _lastPollError;
 
         public IdleBlackScreenService(Action<string> log, Func<(bool Enabled, int TimeoutSeconds)> readSettings)
         {
@@ -181,10 +196,16 @@ namespace HdrBrightControl
                 try
                 {
                     PollOnce();
+                    _lastPollError = null;
                 }
                 catch (Exception ex)
                 {
-                    _log("闲置黑屏检测异常：" + ex.Message);
+                    // 相同异常只记录一次，避免每 250ms 刷屏。
+                    if (ex.Message != _lastPollError)
+                    {
+                        _lastPollError = ex.Message;
+                        _log("闲置黑屏检测异常：" + ex.Message);
+                    }
                 }
                 Thread.Sleep(PollIntervalMs);
             }
@@ -257,10 +278,9 @@ namespace HdrBrightControl
 
         private static bool HasDisplayPowerRequest()
         {
-            // 只需要数量，不解析请求内容；缓冲区由系统分配，须 LocalFree。
-            uint status = PowerGetActiveRequests(0 /* PowerRequestDisplayRequired */, out IntPtr list, out uint count, 0);
-            if (list != IntPtr.Zero) LocalFree(list);
-            return status == 0 && count > 0;
+            // 查询失败时按"无请求"处理，保证黑屏功能本身不受影响。
+            int status = CallNtPowerInformation(SystemExecutionState, IntPtr.Zero, 0, out uint flags, sizeof(uint));
+            return status == 0 && (flags & ES_DISPLAY_REQUIRED) != 0;
         }
 
         private static bool IsForegroundFullscreen()
@@ -284,19 +304,22 @@ namespace HdrBrightControl
                     return false;
             }
 
-            if (!GetWindowRect(hwnd, out RECT rect)) return false;
+            // 用客户区矩形（屏幕坐标）判定，排除隐形调整边框/标题栏的干扰：
+            // 普通最大化窗口受任务栏工作区限制、「前台铺满」窗口底部留 5px，都不会误判为全屏。
+            if (!GetClientRect(hwnd, out RECT client) || client.Right <= 0 || client.Bottom <= 0) return false;
+            var origin = new POINT { X = 0, Y = 0 };
+            if (!ClientToScreen(hwnd, ref origin)) return false;
+
             IntPtr monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
             if (monitor == IntPtr.Zero) return false;
             var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
             if (!GetMonitorInfo(monitor, ref info)) return false;
 
-            // 窗口矩形覆盖整个显示器（含非客户区），容差 2px。
-            // 普通最大化窗口受任务栏工作区限制，底边达不到显示器底边，不会误判。
             const int tolerance = 2;
-            return rect.Left <= info.rcMonitor.Left + tolerance &&
-                   rect.Top <= info.rcMonitor.Top + tolerance &&
-                   rect.Right >= info.rcMonitor.Right - tolerance &&
-                   rect.Bottom >= info.rcMonitor.Bottom - tolerance;
+            return origin.X <= info.rcMonitor.Left + tolerance &&
+                   origin.Y <= info.rcMonitor.Top + tolerance &&
+                   origin.X + client.Right >= info.rcMonitor.Right - tolerance &&
+                   origin.Y + client.Bottom >= info.rcMonitor.Bottom - tolerance;
         }
 
         // 以下方法均在 UI 线程执行。
