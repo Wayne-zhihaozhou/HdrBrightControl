@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -13,6 +14,10 @@ namespace HdrBrightControl
     /// 方案说明：不用 SC_MONITORPOWER（电视会显示"无信号"画面，非纯黑），
     /// 也不用电视亮度 0（只是亮度映射，像素值不一定为 0）；纯黑覆盖窗可严格保证像素为 000000。
     /// 闲置判定使用 GetLastInputInfo：鼠标移动/按键/滚轮均算活动，键盘输入也会阻止黑屏（避免打字时误黑屏）。
+    /// 排除场景（看视频等鼠标不动但需要看屏幕的情况）：
+    /// 1. 系统存在"显示器保持"电源请求（PowerGetActiveRequests）：播放器/浏览器播视频、演示、游戏等
+    ///    会通过 SetThreadExecutionState(ES_DISPLAY_REQUIRED) 或 PowerCreateRequest 声明该请求；
+    /// 2. 前台窗口铺满整个显示器（真全屏，容差 2px）：覆盖未声明电源请求的全屏播放/演示软件。
     /// </summary>
     internal sealed class IdleBlackScreenService : IDisposable
     {
@@ -52,6 +57,61 @@ namespace HdrBrightControl
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr GetModuleHandle(string? moduleName);
 
+        // 电源请求：RequestType=0 即 PowerRequestDisplayRequired（显示器保持常亮）。
+        [DllImport("powrprof.dll")]
+        private static extern uint PowerGetActiveRequests(int requestType, out IntPtr requestList, out uint count, uint flags);
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr LocalFree(IntPtr hMem);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr window, StringBuilder className, int maxCount);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetWindowRect(IntPtr window, out RECT rect);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+
+        private const int DWMWA_CLOAKED = 14;
+        private const uint MONITOR_DEFAULTTONEAREST = 2;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct MONITORINFO
+        {
+            public int cbSize;
+            public RECT rcMonitor;
+            public RECT rcWork;
+            public uint dwFlags;
+        }
+
         [StructLayout(LayoutKind.Sequential)]
         private struct LASTINPUTINFO
         {
@@ -75,6 +135,7 @@ namespace HdrBrightControl
         private Cursor? _blankCursorWrapper;
         private bool _shown;
         private bool? _lastEnabled;
+        private bool _lastSuppressed;
 
         public IdleBlackScreenService(Action<string> log, Func<(bool Enabled, int TimeoutSeconds)> readSettings)
         {
@@ -140,7 +201,22 @@ namespace HdrBrightControl
             }
 
             long timeoutMs = (long)Math.Clamp(timeoutSeconds, MinTimeoutSeconds, MaxTimeoutSeconds) * 1000;
-            bool desired = enabled && IdleMilliseconds() >= timeoutMs;
+            bool desired = false;
+            if (enabled && IdleMilliseconds() >= timeoutMs)
+            {
+                // 闲置已超时，但看视频/全屏演示等场景下鼠标不动是正常的，需要排除。
+                bool suppressed = ShouldSuppressBlack(out string reason);
+                desired = !suppressed;
+                if (suppressed && !_lastSuppressed)
+                    _log($"闲置已超时，但检测到{reason} – 暂不黑屏。");
+                else if (!suppressed && _lastSuppressed)
+                    _log("视频/全屏等排除条件已解除 – 恢复闲置黑屏判定。");
+                _lastSuppressed = suppressed;
+            }
+            else
+            {
+                _lastSuppressed = false;
+            }
             if (desired == _desiredBlack) return;
 
             _desiredBlack = desired;
@@ -157,6 +233,70 @@ namespace HdrBrightControl
             if (!GetLastInputInfo(ref info)) return 0;
             // unchecked 相减可正确处理 TickCount 约 49.7 天的回绕。
             return unchecked((uint)Environment.TickCount - info.dwTime);
+        }
+
+        /// <summary>
+        /// 判断是否应排除黑屏：有程序声明"显示器保持"电源请求（典型：视频播放、演示、游戏），
+        /// 或前台窗口为铺满显示器的真全屏窗口。
+        /// </summary>
+        private static bool ShouldSuppressBlack(out string reason)
+        {
+            if (HasDisplayPowerRequest())
+            {
+                reason = "有程序请求保持显示器常亮（视频播放/演示等）";
+                return true;
+            }
+            if (IsForegroundFullscreen())
+            {
+                reason = "前台为全屏窗口（视频/演示等）";
+                return true;
+            }
+            reason = string.Empty;
+            return false;
+        }
+
+        private static bool HasDisplayPowerRequest()
+        {
+            // 只需要数量，不解析请求内容；缓冲区由系统分配，须 LocalFree。
+            uint status = PowerGetActiveRequests(0 /* PowerRequestDisplayRequired */, out IntPtr list, out uint count, 0);
+            if (list != IntPtr.Zero) LocalFree(list);
+            return status == 0 && count > 0;
+        }
+
+        private static bool IsForegroundFullscreen()
+        {
+            IntPtr hwnd = GetForegroundWindow();
+            if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd)) return false;
+
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid == (uint)Environment.ProcessId) return false;
+
+            // 挂起的 UWP 窗口可能被 DWM 隐藏（cloaked），不算全屏。
+            if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
+                return false;
+
+            // 桌面/任务栏等 shell 基础窗口不算全屏应用。
+            var className = new StringBuilder(64);
+            if (GetClassName(hwnd, className, className.Capacity) > 0)
+            {
+                string cls = className.ToString();
+                if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
+                    return false;
+            }
+
+            if (!GetWindowRect(hwnd, out RECT rect)) return false;
+            IntPtr monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            if (monitor == IntPtr.Zero) return false;
+            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (!GetMonitorInfo(monitor, ref info)) return false;
+
+            // 窗口矩形覆盖整个显示器（含非客户区），容差 2px。
+            // 普通最大化窗口受任务栏工作区限制，底边达不到显示器底边，不会误判。
+            const int tolerance = 2;
+            return rect.Left <= info.rcMonitor.Left + tolerance &&
+                   rect.Top <= info.rcMonitor.Top + tolerance &&
+                   rect.Right >= info.rcMonitor.Right - tolerance &&
+                   rect.Bottom >= info.rcMonitor.Bottom - tolerance;
         }
 
         // 以下方法均在 UI 线程执行。
@@ -204,7 +344,7 @@ namespace HdrBrightControl
             }
             _overlays.Clear();
 
-            _log("检测到输入活动 – 已恢复显示。");
+            _log("已恢复显示（检测到输入活动，或进入视频/全屏等排除场景）。");
         }
 
         private void OnKeepTopmost(object? sender, EventArgs e)
